@@ -3,7 +3,7 @@ name = 'yaml12'
 publish = false
 version = '0.1.0'
 edition = '2021'
-rust-version = '1.71'
+rust-version = '1.85'
 
 [lib]
 crate-type = ['staticlib']
@@ -12,8 +12,8 @@ name = 'yaml12'
 [dependencies]
 savvy = '=0.8.14'
 savvy-ffi = '=0.8.14'
-saphyr = { git = "https://github.com/t-kalinowski/saphyr", branch = "r-patched" }
-saphyr-parser = { git = "https://github.com/t-kalinowski/saphyr", branch = "r-patched" }
+saphyr = { version = "=0.4.1", default-features = false }
+saphyr-parser = "=0.4.1"
 
 [profile.release]
 lto = true
