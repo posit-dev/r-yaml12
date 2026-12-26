@@ -716,7 +716,7 @@ fn requires_explicit_key(key: &Yaml<'_>) -> bool {
 
 #[cfg(test)]
 mod test {
-    use super::{folded_lines, YamlEmitter};
+    use super::{YamlEmitter, folded_lines};
     use saphyr::{LoadableYamlNode, Scalar, Yaml};
 
     fn emit_wrapped(doc: &Yaml) -> String {

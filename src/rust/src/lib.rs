@@ -7,7 +7,7 @@ mod yaml_to_r;
 use crate::r_ext::null;
 use crate::r_to_yaml::yaml_body;
 use saphyr::{LoadableYamlNode, Yaml};
-use savvy::{savvy, savvy_init, NotAvailableValue, NumericScalar, Sexp, StringSexp};
+use savvy::{NotAvailableValue, NumericScalar, Sexp, StringSexp, savvy, savvy_init};
 use savvy_ffi::DllInfo;
 
 pub(crate) type Fallible<T> = savvy::Result<T>;

@@ -127,6 +127,7 @@ format_yaml <- function(value, multi = FALSE, width = 80L) {
 #' @rdname parse_yaml
 #' @export
 read_yaml <- function(path, multi = FALSE, simplify = TRUE, handlers = NULL) {
+  path <- expand_tilde(path)
   .Call(savvy_read_yaml_native__impl, path, multi, simplify, handlers)
 }
 
@@ -150,7 +151,16 @@ write_yaml <- function(
   append = FALSE,
   width = 80L
 ) {
+  path <- expand_tilde(path)
   invisible(
     .Call(savvy_write_yaml_native__impl, value, path, multi, width, append)
   )
+}
+
+expand_tilde <- function(path) {
+  if (is.character(path) && isTRUE(startsWith(path, "~"))) {
+    path.expand(path)
+  } else {
+    path
+  }
 }

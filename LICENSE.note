@@ -80,13 +80,6 @@ License:     MIT OR Apache-2.0
 
 -------------------------------------------------------------
 
-Name:        rustversion
-Repository:  https://github.com/dtolnay/rustversion
-Authors:     David Tolnay
-License:     MIT OR Apache-2.0
-
--------------------------------------------------------------
-
 Name:        saphyr
 Repository:  https://github.com/saphyr-rs/saphyr
 Authors:     Ethiraric, David Aguilar, Yuheng Chen
@@ -132,13 +125,6 @@ License:     MIT
 Name:        shlex
 Repository:  https://github.com/comex/rust-shlex
 Authors:     comex, Fenhl, Adrian Taylor, Alex Touchet, Daniel Parks, Garrett Berg
-License:     MIT OR Apache-2.0
-
--------------------------------------------------------------
-
-Name:        syn
-Repository:  https://github.com/dtolnay/syn
-Authors:     David Tolnay
 License:     MIT OR Apache-2.0
 
 -------------------------------------------------------------

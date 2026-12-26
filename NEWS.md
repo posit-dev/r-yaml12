@@ -8,10 +8,11 @@
   through the `yaml_keys` attribute.
 
 * `parse_yaml()` and `read_yaml()` now report an error when expanding aliases
-  would exceed 100,000 nodes across the input stream.
+  would exceed 100,000 nodes across the input stream or a nesting depth
+  of 512.
 
-* Switched to upstream Saphyr 0.4.1. Source installs now require Cargo and
-  rustc 1.85 or newer.
+* Switched to upstream Saphyr 0.5.0 and updated Savvy to 0.11.0. Source
+  installs now require Cargo and rustc 1.85 or newer.
 
 * Added a package-owned command for refreshing the complete locked Rust
   dependency snapshot. Its portable archive writer omits macOS metadata that

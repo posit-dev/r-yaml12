@@ -1,6 +1,6 @@
 use crate::handlers::HandlerRegistry;
 use crate::r_ext::{self, PreservedSexp};
-use crate::{api_other, Fallible};
+use crate::{Fallible, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml, YamlLoader};
 use saphyr_parser::{Event, Input, Parser, ScalarStyle, Span, SpannedEventReceiver};
 use savvy::{
@@ -9,7 +9,6 @@ use savvy::{
 };
 use savvy_ffi as ffi;
 use std::{
-    borrow::Cow,
     fs,
     mem::{self, MaybeUninit},
 };
@@ -431,34 +430,16 @@ fn normalize_tag(tag: &mut Tag) {
 }
 
 #[derive(Default)]
-struct Loader<'input> {
-    yaml: YamlLoader<'input, Yaml<'input>>,
-    invalid_scalar: bool,
-}
+struct Loader<'input>(YamlLoader<'input, Yaml<'input>>);
 
 impl<'input> SpannedEventReceiver<'input> for Loader<'input> {
     fn on_event(&mut self, mut event: Event<'input>, span: Span) {
-        if self.invalid_scalar || self.yaml.error().is_some() {
-            return;
-        }
         match &mut event {
-            Event::Scalar(value, style, _, Some(tag)) => {
+            Event::Scalar(_, style, _, Some(tag)) => {
                 normalize_tag(tag.to_mut());
                 if !tag.is_yaml_core_schema() {
                     // Custom handlers receive the original text, even for !tag 123.
                     *style = ScalarStyle::SingleQuoted;
-                } else if *style == ScalarStyle::Plain {
-                    if tag.suffix == "null" && value.is_empty() {
-                        *value = Cow::Borrowed("~");
-                    }
-                    // Saphyr 0.4.1 mistakes a BadValue key for a missing key
-                    // and shifts the following entries. Fixed upstream in 271488c.
-                    if Scalar::parse_from_cow_and_metadata(Cow::Borrowed(value), *style, Some(tag))
-                        .is_none()
-                    {
-                        self.invalid_scalar = true;
-                        return;
-                    }
                 }
             }
             Event::SequenceStart(_, Some(tag)) | Event::MappingStart(_, Some(tag)) => {
@@ -466,7 +447,7 @@ impl<'input> SpannedEventReceiver<'input> for Loader<'input> {
             }
             _ => {}
         }
-        self.yaml.on_event(event, span);
+        self.0.on_event(event, span);
     }
 }
 
@@ -478,15 +459,10 @@ fn load_yaml_documents<'input>(
     parser
         .load(&mut loader, multi)
         .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
-    if let Some(err) = loader.yaml.error() {
+    if let Some(err) = loader.0.error() {
         return Err(api_other(format!("YAML parse error: {err}")));
     }
-    if loader.invalid_scalar {
-        return Err(api_other(
-            "Unsupported YAML: Encountered an invalid YAML scalar value",
-        ));
-    }
-    Ok(loader.yaml.into_documents())
+    Ok(loader.0.into_documents())
 }
 
 pub(crate) fn parse_yaml_impl(

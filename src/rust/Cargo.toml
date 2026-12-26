@@ -2,7 +2,7 @@
 name = 'yaml12'
 publish = false
 version = '0.1.0'
-edition = '2021'
+edition = '2024'
 rust-version = '1.85'
 
 [lib]
@@ -10,10 +10,10 @@ crate-type = ['staticlib']
 name = 'yaml12'
 
 [dependencies]
-savvy = '=0.8.14'
-savvy-ffi = '=0.8.14'
-saphyr = { version = "=0.4.1", default-features = false }
-saphyr-parser = "=0.4.1"
+savvy = '=0.11.0'
+savvy-ffi = '=0.11.0'
+saphyr = { version = "=0.5.0", default-features = false }
+saphyr-parser = "=0.5.0"
 
 [profile.release]
 lto = true

@@ -1,4 +1,4 @@
-use crate::{api_other, Fallible};
+use crate::{Fallible, api_other};
 use savvy::{FunctionSexp, NotAvailableValue, OwnedListSexp, Sexp, StringSexp};
 use savvy_ffi as ffi;
 use std::marker::PhantomData;
@@ -14,7 +14,7 @@ static mut YAML_KEYS_SYMBOL: ffi::SEXP = ptr::null_mut();
 static mut YAML_TAG_SYMBOL: ffi::SEXP = ptr::null_mut();
 
 #[allow(improper_ctypes)]
-extern "C" {
+unsafe extern "C" {
     fn yaml12_charsxp_encoding(x: ffi::SEXP) -> i32;
     fn yaml12_has_attributes(x: ffi::SEXP) -> i32;
     fn yaml12_translate_char_utf8(
@@ -82,17 +82,12 @@ impl Drop for PreservedSexp {
     }
 }
 
-fn install_symbol(name: &'static [u8]) -> ffi::SEXP {
-    debug_assert_eq!(name.last(), Some(&0));
-    unsafe { ffi::Rf_install(name.as_ptr() as *const c_char) }
-}
-
 pub(crate) fn init_symbols() -> Fallible<()> {
     unsafe {
         // `Rf_install()` allocates when the symbol is not already interned.
         savvy::unwind_protect(|| {
-            YAML_KEYS_SYMBOL = install_symbol(b"yaml_keys\0");
-            YAML_TAG_SYMBOL = install_symbol(b"yaml_tag\0");
+            YAML_KEYS_SYMBOL = ffi::Rf_install(c"yaml_keys".as_ptr());
+            YAML_TAG_SYMBOL = ffi::Rf_install(c"yaml_tag".as_ptr());
             ffi::R_NilValue
         })?;
     }

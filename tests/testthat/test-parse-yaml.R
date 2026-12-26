@@ -82,6 +82,10 @@ test_that("parse_yaml rejects duplicate mapping keys", {
     parse_yaml(c("key: first", '"key": last')),
     "duplicated key in mapping"
   )
+  expect_error(
+    parse_yaml("16: first\n!!int 0x10: last"),
+    "duplicated key in mapping"
+  )
   expect_identical(
     attr(parse_yaml('1: number\n"1": string'), "yaml_keys"),
     list(1L, "1")

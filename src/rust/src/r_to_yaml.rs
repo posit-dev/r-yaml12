@@ -1,14 +1,12 @@
 use crate::emitter::YamlEmitter;
 use crate::r_ext;
-use crate::{api_other, Fallible};
+use crate::{Fallible, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml};
 use savvy::{
     IntegerSexp, ListSexp, LogicalSexp, NotAvailableValue, RealSexp, Sexp, StringSexp, TypedSexp,
 };
 use savvy_ffi as ffi;
 use std::{borrow::Cow, fs, io::Write, os::raw::c_char};
-
-const PRINTF_NO_FMT_CSTRING: &[c_char] = &[37, 115, 0]; // "%s\0"
 
 pub(crate) fn yaml_body(yaml: &str, multi: bool) -> &str {
     if multi || !yaml.starts_with("---\n") {
@@ -55,10 +53,7 @@ fn write_to_r_stdout(mut content: String) -> Fallible<()> {
     content.push('\0');
     unsafe {
         savvy::unwind_protect(|| {
-            ffi::Rprintf(
-                PRINTF_NO_FMT_CSTRING.as_ptr(),
-                content.as_ptr() as *const c_char,
-            );
+            ffi::Rprintf(c"%s".as_ptr(), content.as_ptr() as *const c_char);
             ffi::R_NilValue
         })?;
     }

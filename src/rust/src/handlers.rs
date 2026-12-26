@@ -1,5 +1,5 @@
 use crate::r_ext;
-use crate::{api_other, Fallible};
+use crate::{Fallible, api_other};
 use savvy::{FunctionSexp, ListSexp, NotAvailableValue, Sexp};
 use std::collections::HashMap;
 
