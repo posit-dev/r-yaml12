@@ -39,4 +39,4 @@ SystemRequirements: Cargo (Rust's package manager) >= 1.85.0,
     rustc >= 1.85.0, xz.
     On Windows ARM64, source installs also require Microsoft C++ Build
     Tools with ARM64 components.
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.1

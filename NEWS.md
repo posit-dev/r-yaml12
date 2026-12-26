@@ -1,9 +1,17 @@
 # yaml12 (development version)
 
+* `parse_yaml()` and `read_yaml()` now error on duplicate mapping keys (#33).
+  This includes equivalent string keys such as `key` and `"key"`.
+  Previously, a repeated key could silently overwrite an earlier value.
+
+* `format_yaml()` and `write_yaml()` now reject duplicate keys supplied
+  through the `yaml_keys` attribute.
+
+* `parse_yaml()` and `read_yaml()` now report an error when expanding aliases
+  would exceed 100,000 nodes across the input stream.
+
 * Switched to upstream Saphyr 0.4.1. Source installs now require Cargo and
-  rustc 1.85 or newer. `parse_yaml()` and `read_yaml()` now report an error
-  when expanding aliases would exceed 100,000 nodes. Repeated mapping keys
-  still keep their last value when spelled and quoted the same way.
+  rustc 1.85 or newer.
 
 * Added a package-owned command for refreshing the complete locked Rust
   dependency snapshot. Its portable archive writer omits macOS metadata that

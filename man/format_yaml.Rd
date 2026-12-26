@@ -39,6 +39,9 @@ YAML stream to a file or stdout and starts every document with a document
 start (\verb{---}) marker. Both functions honor a \code{yaml_tag} attribute on values
 (see examples).
 
+Mapping keys must be unique. Both functions check the keys supplied in
+the \code{yaml_keys} attribute, or the list names when that attribute is absent.
+
 Long single-line strings and multiline strings containing unindented,
 single-line paragraphs separated by exactly one blank line are
 automatically wrapped when a line would be wider than \code{width} columns and

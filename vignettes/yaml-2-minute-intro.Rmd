@@ -150,6 +150,9 @@ bar: true
 
 → `list(foo = 1L, bar = TRUE)`
 
+Each key must be unique within its mapping. For example, `foo` and `"foo"`
+are the same string key, so using both in one mapping causes a parse error.
+
 A key at its indent owns anything indented more:
 
 ``` yaml

@@ -2,7 +2,6 @@ mod emitter;
 mod handlers;
 mod r_ext;
 mod r_to_yaml;
-mod warning;
 mod yaml_to_r;
 
 use crate::r_ext::null;

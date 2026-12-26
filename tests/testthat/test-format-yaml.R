@@ -1305,7 +1305,10 @@ test_that("format_yaml fuzzes exact string round-trips", {
   }
 })
 
-test_that("format_yaml errors on duplicate names", {
+test_that("format_yaml errors on duplicate mapping keys", {
+  dup_keys <- structure(list("a", "b"), yaml_keys = list(1L, 1L))
+  expect_error(format_yaml(dup_keys), "Duplicate mapping key")
+
   expect_error(
     format_yaml(list(a = 1, a = 2)),
     "Duplicate mapping key `a`"

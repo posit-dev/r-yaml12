@@ -11,12 +11,10 @@ NULL
 #' returned as a named list with a `yaml_keys` attribute.
 #'
 #' @section Duplicate mapping keys:
-#' YAML 1.2 requires mapping keys to be unique, but `parse_yaml()` and
-#' `read_yaml()` do not currently reject duplicates. When a key is repeated
-#' with the same spelling and quoting style, only its last value is retained.
-#' Keys written differently, such as `key` and `"key"`, may remain as separate
-#' entries even when they produce the same R name. A future release may warn or
-#' error for these cases, so this behavior should not be relied upon.
+#' `parse_yaml()` and `read_yaml()` throw an error if a key occurs more than
+#' once in the same mapping. Keys are compared after YAML type resolution
+#' and before R handlers run. For example, `key` and `"key"` are the same
+#' string key, while `1` and `"1"` are distinct integer and string keys.
 #'
 #' @param text Character vector; elements are concatenated with `"\n"`.
 #' @param path Scalar string path to a YAML file. Tilde prefixes (`~`) are
@@ -75,6 +73,9 @@ dbg_yaml <- function(text) {
 #' YAML stream to a file or stdout and starts every document with a document
 #' start (`---`) marker. Both functions honor a `yaml_tag` attribute on values
 #' (see examples).
+#'
+#' Mapping keys must be unique. Both functions check the keys supplied in
+#' the `yaml_keys` attribute, or the list names when that attribute is absent.
 #'
 #' Long single-line strings and multiline strings containing unindented,
 #' single-line paragraphs separated by exactly one blank line are

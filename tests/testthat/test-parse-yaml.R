@@ -76,8 +76,23 @@ bar: baz
   expect_error(parse_yaml(c("foo: 1", NA_character_)), "must not contain NA")
 })
 
-test_that("parse_yaml keeps the last value for repeated mapping keys", {
-  expect_identical(parse_yaml("key: first\nkey: last"), list(key = "last"))
+test_that("parse_yaml rejects duplicate mapping keys", {
+  expect_error(parse_yaml("key: first\nkey: last"), "duplicated key in mapping")
+  expect_error(
+    parse_yaml(c("key: first", '"key": last')),
+    "duplicated key in mapping"
+  )
+  expect_identical(
+    attr(parse_yaml('1: number\n"1": string'), "yaml_keys"),
+    list(1L, "1")
+  )
+})
+
+test_that("read_yaml checks for duplicates within each requested document", {
+  path <- withr::local_tempfile()
+  writeLines(c("key: first", "---", "key: second", "key: third"), path)
+  expect_identical(read_yaml(path), list(key = "first"))
+  expect_error(read_yaml(path, multi = TRUE), "duplicated key in mapping")
 })
 
 test_that("parse_yaml keeps sequences as lists when simplify = FALSE", {
@@ -352,10 +367,10 @@ test_that("parse_yaml applies handlers to tagged nodes", {
 test_that("parse_yaml resolves YAML tags before calling collection handlers", {
   expect_identical(
     parse_yaml(
-      c("items: !!set {a, b}", "count: !<tag:yaml.org,2002:int> 2"),
+      c("items: !!set {a, b}", "more: !<tag:yaml.org,2002:set> {c, d}"),
       handlers = list("tag:yaml.org,2002:set" = names)
     ),
-    list(items = c("a", "b"), count = 2L)
+    list(items = c("a", "b"), more = c("c", "d"))
   )
 })
 
@@ -550,6 +565,7 @@ test_that("parse_yaml resolves all canonical null tag spellings", {
 test_that("parse_yaml errors clearly on invalid canonical tags", {
   expect_snapshot(error = TRUE, parse_yaml("!!int foo"))
   expect_snapshot(error = TRUE, parse_yaml("!!null foo"))
+  expect_error(parse_yaml("!!int foo: a\nb: c"), "invalid YAML scalar")
 })
 
 test_that("parse_yaml preserves unknown core tags", {

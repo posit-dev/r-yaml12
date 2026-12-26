@@ -75,6 +75,16 @@ for (case in test_cases) {
   }
 
   test_that(paste(case, ":", title_text), {
+    # The event suite allows repeated keys. These mappings repeat a null
+    # key (2JQS) and an aliased sequence key (X38W).
+    if (case_id %in% c("2JQS", "X38W")) {
+      expect_error(
+        read_yaml(file.path(case, "in.yaml"), multi = TRUE),
+        "duplicated key in mapping"
+      )
+      return()
+    }
+
     if (file.exists(file.path(case, "error"))) {
       expect_error(read_yaml(file.path(case, "in.yaml"), multi = TRUE))
       return()

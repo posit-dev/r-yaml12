@@ -177,22 +177,28 @@ fn character_to_yaml(robj: StringSexp) -> Fallible<Yaml<'static>> {
 
 fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
     if let Some(keys_attr) = r_ext::get_attrib_sym(robj, r_ext::sym_yaml_keys()) {
-        if !keys_attr.is_null() {
-            let keys = ListSexp::try_from(keys_attr)
-                .map_err(|_| api_other("`yaml_keys` attribute must be a list"))?;
-            if keys.len() != list.len() {
-                return Err(api_other(
-                    "`yaml_keys` attribute must have the same length as the list",
-                ));
-            }
-            let mut mapping = Mapping::with_capacity(list.len());
-            for i in 0..list.len() {
-                let value = unsafe { list.get_by_index_unchecked(i) };
-                let key = unsafe { keys.get_by_index_unchecked(i) };
-                mapping.insert(robj_to_yaml(&key)?, robj_to_yaml(&value)?);
-            }
-            return Ok(Yaml::Mapping(mapping));
+        let keys = ListSexp::try_from(keys_attr)
+            .map_err(|_| api_other("`yaml_keys` attribute must be a list"))?;
+        if keys.len() != list.len() {
+            return Err(api_other(
+                "`yaml_keys` attribute must have the same length as the list",
+            ));
         }
+        let mut mapping = Mapping::with_capacity(list.len());
+        for i in 0..list.len() {
+            let value = unsafe { list.get_by_index_unchecked(i) };
+            let key = unsafe { keys.get_by_index_unchecked(i) };
+            if mapping
+                .insert(robj_to_yaml(&key)?, robj_to_yaml(&value)?)
+                .is_some()
+            {
+                return Err(api_other(format!(
+                    "Duplicate mapping key at `yaml_keys` position {}",
+                    i + 1
+                )));
+            }
+        }
+        return Ok(Yaml::Mapping(mapping));
     }
 
     match r_ext::names(robj)? {
