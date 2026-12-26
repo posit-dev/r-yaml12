@@ -247,6 +247,12 @@ test_that("parse_yaml simplifies mixed numeric sequences", {
   expect_identical(unsimplified, list(1L, 2.5, 16L, Inf, NULL))
 })
 
+test_that("parse_yaml uses doubles for integers outside R's non-missing range", {
+  expect_identical(parse_yaml("-2147483648"), -2147483648)
+  expect_identical(parse_yaml("[1, 2147483648, null]"), c(1, 2147483648, NA))
+  expect_identical(parse_yaml("[x, -2147483648]"), list("x", -2147483648))
+})
+
 test_that("parse_yaml simplifies signed infinities", {
   yaml <- "[-.inf, +.inf, .INF]"
 

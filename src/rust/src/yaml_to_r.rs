@@ -7,11 +7,7 @@ use savvy::{
     NotAvailableValue, OwnedIntegerSexp, OwnedListSexp, OwnedLogicalSexp, OwnedRealSexp, Sexp,
     StringSexp,
 };
-use savvy_ffi as ffi;
-use std::{
-    fs,
-    mem::{self, MaybeUninit},
-};
+use std::{fs, mem};
 
 fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry<'_>) -> Fallible<Sexp> {
     match node {
@@ -26,17 +22,19 @@ fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry<'_>)
     }
 }
 
+fn r_integer(value: i64) -> Option<i32> {
+    // R reserves the smallest i32 for NA_integer_.
+    i32::try_from(value).ok().filter(|x| !x.is_na())
+}
+
 fn scalar_to_robj(scalar: &Scalar) -> Fallible<Sexp> {
     match scalar {
         Scalar::Null => Ok(r_ext::null()),
         Scalar::Boolean(value) => r_ext::logical_scalar(*value),
-        Scalar::Integer(value) => {
-            if let Ok(v) = i32::try_from(*value) {
-                r_ext::integer_scalar(v)
-            } else {
-                r_ext::real_scalar(*value as f64)
-            }
-        }
+        Scalar::Integer(value) => match r_integer(*value) {
+            Some(value) => r_ext::integer_scalar(value),
+            None => r_ext::real_scalar(*value as f64),
+        },
         Scalar::FloatingPoint(value) => r_ext::real_scalar(value.into_inner()),
         Scalar::String(value) => r_ext::string_scalar(value.as_ref()),
     }
@@ -46,9 +44,9 @@ fn scalar_to_list_element<'a>(scalar: &'a Scalar<'_>) -> Fallible<r_ext::ListEle
     Ok(match scalar {
         Scalar::Null => r_ext::ListElement::null(),
         Scalar::Boolean(value) => r_ext::ListElement::logical(*value),
-        Scalar::Integer(value) => match i32::try_from(*value) {
-            Ok(value) => r_ext::ListElement::integer(value),
-            Err(_) => r_ext::ListElement::real(*value as f64),
+        Scalar::Integer(value) => match r_integer(*value) {
+            Some(value) => r_ext::ListElement::integer(value),
+            None => r_ext::ListElement::real(*value as f64),
         },
         Scalar::FloatingPoint(value) => r_ext::ListElement::real(value.into_inner()),
         Scalar::String(value) => return r_ext::ListElement::string(value.as_ref()),
@@ -110,169 +108,83 @@ fn materialize_node_list(
 
 fn sequence_to_robj(
     seq: &mut [Yaml],
-    simplify_seqs: bool,
+    simplify: bool,
     handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
-    #[derive(Copy, Clone, PartialEq, Eq)]
+    if !simplify {
+        return materialize_node_list(seq, simplify, handlers);
+    }
+
+    #[derive(Copy, Clone, PartialEq)]
     enum RVectorType {
-        List,
         Logical,
         Integer,
         Double,
         Character,
     }
+    use RVectorType::*;
 
-    let mut out_type = RVectorType::List;
-    let mut simplify = simplify_seqs;
-
-    if !simplify_seqs {
-        return materialize_node_list(seq, simplify_seqs, handlers);
-    }
-
-    // iterate over the vec once to see if we can simplify, fail early/fast if not
+    // Only numeric types can mix. Nulls become NA in a typed vector.
+    let mut kind = None;
     for node in seq.iter() {
-        match node {
-            Yaml::Tagged(_, _) => {
-                simplify = false;
-                break;
-            }
-            Yaml::Value(scalar_type) => {
-                let this_kind = match scalar_type {
-                    Scalar::Null => RVectorType::List,
-                    Scalar::Boolean(_) => RVectorType::Logical,
-                    Scalar::Integer(_) => RVectorType::Integer,
-                    Scalar::FloatingPoint(_) => RVectorType::Double,
-                    Scalar::String(_) => RVectorType::Character,
-                };
-
-                if this_kind == out_type || matches!(scalar_type, Scalar::Null) {
-                    continue;
-                }
-                if this_kind == RVectorType::Double && out_type == RVectorType::Integer {
-                    out_type = RVectorType::Double;
-                    continue;
-                }
-                if let Scalar::Integer(i) = scalar_type {
-                    if out_type == RVectorType::Double {
-                        continue;
-                    }
-                    if i32::try_from(*i).is_err() {
-                        out_type = RVectorType::Double;
-                        continue;
-                    }
-                }
-                if out_type == RVectorType::List {
-                    out_type = this_kind;
-                    continue;
-                }
-                simplify = false;
-                break;
-            }
-            _ => {
-                simplify = false;
-                break;
-            }
-        }
+        let current = match node {
+            Yaml::Value(Scalar::Null) => continue,
+            Yaml::Value(Scalar::Boolean(_)) => Logical,
+            Yaml::Value(Scalar::Integer(i)) if r_integer(*i).is_some() => Integer,
+            Yaml::Value(Scalar::Integer(_) | Scalar::FloatingPoint(_)) => Double,
+            Yaml::Value(Scalar::String(_)) => Character,
+            _ => return materialize_node_list(seq, simplify, handlers),
+        };
+        kind = match (kind, current) {
+            (None, _) => Some(current),
+            (Some(previous), _) if previous == current => kind,
+            (Some(Integer), Double) | (Some(Double), Integer) => Some(Double),
+            _ => return materialize_node_list(seq, simplify, handlers),
+        };
     }
 
-    if simplify {
-        match out_type {
-            RVectorType::Logical => {
-                return simplified_logical_sequence_to_robj(seq);
+    match kind {
+        None => materialize_node_list(seq, simplify, handlers),
+        Some(Logical) => {
+            let mut out = OwnedLogicalSexp::new(seq.len())?;
+            for (i, node) in seq.iter().enumerate() {
+                match node {
+                    Yaml::Value(Scalar::Boolean(b)) => out.set_elt(i, *b)?,
+                    Yaml::Value(Scalar::Null) => out.set_na(i)?,
+                    _ => unreachable!(),
+                }
             }
-            RVectorType::Integer => {
-                return simplified_integer_sequence_to_robj(seq);
-            }
-            RVectorType::Double => {
-                return simplified_double_sequence_to_robj(seq);
-            }
-            RVectorType::Character => {
-                let values: Vec<_> = seq
-                    .iter()
-                    .map(|node| match node {
-                        Yaml::Value(Scalar::String(value)) => r_ext::string_data(value.as_ref()),
-                        Yaml::Value(Scalar::Null) => r_ext::string_data(<&str>::na()),
-                        _ => unreachable!("expected only strings or nulls"),
-                    })
-                    .collect::<Fallible<Vec<_>>>()?;
-                return r_ext::materialize_string_vector(&values);
-            }
-            RVectorType::List => {}
+            Ok(out.into())
         }
-    }
-
-    // can't simplify, return a list
-    materialize_node_list(seq, simplify_seqs, handlers)
-}
-
-fn simplified_logical_sequence_to_robj(seq: &[Yaml]) -> Fallible<Sexp> {
-    // SAFETY: `sequence_to_robj()` calls this only after checking this same
-    // sequence contains only booleans and nulls. After allocation succeeds, the
-    // loop writes exactly one initialized value to every slot before return.
-    let out = unsafe {
-        let out = OwnedLogicalSexp::new_without_init(seq.len())?;
-        let slots = std::slice::from_raw_parts_mut(
-            ffi::LOGICAL(out.inner()).cast::<MaybeUninit<i32>>(),
-            seq.len(),
-        );
-        for (slot, node) in slots.iter_mut().zip(seq) {
-            let value = match node {
-                Yaml::Value(Scalar::Boolean(b)) => *b as i32,
+        Some(Integer) => Ok(
+            OwnedIntegerSexp::try_from_iter(seq.iter().map(|node| match node {
+                Yaml::Value(Scalar::Integer(i)) => *i as i32,
                 Yaml::Value(Scalar::Null) => i32::na(),
-                _ => unreachable!("expected only booleans or nulls"),
-            };
-            MaybeUninit::write(slot, value);
-        }
-        out
-    };
-    Ok(out.into())
-}
-
-fn simplified_integer_sequence_to_robj(seq: &[Yaml]) -> Fallible<Sexp> {
-    // SAFETY: `sequence_to_robj()` calls this only after checking this same
-    // sequence contains only i32-representable integers and nulls. After
-    // allocation succeeds, the loop writes every slot before return.
-    let out = unsafe {
-        let out = OwnedIntegerSexp::new_without_init(seq.len())?;
-        let slots = std::slice::from_raw_parts_mut(
-            ffi::INTEGER(out.inner()).cast::<MaybeUninit<i32>>(),
-            seq.len(),
-        );
-        for (slot, node) in slots.iter_mut().zip(seq) {
-            let value = match node {
-                Yaml::Value(Scalar::Integer(value)) => *value as i32,
-                Yaml::Value(Scalar::Null) => i32::na(),
-                _ => unreachable!("expected only integers or nulls"),
-            };
-            MaybeUninit::write(slot, value);
-        }
-        out
-    };
-    Ok(out.into())
-}
-
-fn simplified_double_sequence_to_robj(seq: &[Yaml]) -> Fallible<Sexp> {
-    // SAFETY: `sequence_to_robj()` calls this only after checking this same
-    // sequence contains only doubles, integers, and nulls. After allocation
-    // succeeds, the loop writes every slot before return.
-    let out = unsafe {
-        let out = OwnedRealSexp::new_without_init(seq.len())?;
-        let slots = std::slice::from_raw_parts_mut(
-            ffi::REAL(out.inner()).cast::<MaybeUninit<f64>>(),
-            seq.len(),
-        );
-        for (slot, node) in slots.iter_mut().zip(seq) {
-            let value = match node {
-                Yaml::Value(Scalar::FloatingPoint(value)) => value.into_inner(),
-                Yaml::Value(Scalar::Integer(value)) => *value as f64,
+                _ => unreachable!(),
+            }))?
+            .into(),
+        ),
+        Some(Double) => Ok(
+            OwnedRealSexp::try_from_iter(seq.iter().map(|node| match node {
+                Yaml::Value(Scalar::FloatingPoint(x)) => x.into_inner(),
+                Yaml::Value(Scalar::Integer(i)) => *i as f64,
                 Yaml::Value(Scalar::Null) => f64::na(),
-                _ => unreachable!("expected only doubles, integers, or nulls"),
-            };
-            MaybeUninit::write(slot, value);
+                _ => unreachable!(),
+            }))?
+            .into(),
+        ),
+        Some(Character) => {
+            let values = seq
+                .iter()
+                .map(|node| match node {
+                    Yaml::Value(Scalar::String(value)) => r_ext::string_data(value.as_ref()),
+                    Yaml::Value(Scalar::Null) => r_ext::string_data(<&str>::na()),
+                    _ => unreachable!(),
+                })
+                .collect::<Fallible<Vec<_>>>()?;
+            r_ext::materialize_string_vector(&values)
         }
-        out
-    };
-    Ok(out.into())
+    }
 }
 
 enum PreparedKey<'input> {

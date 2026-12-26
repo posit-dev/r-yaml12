@@ -7,6 +7,10 @@
 * `format_yaml()` and `write_yaml()` now reject duplicate keys supplied
   through the `yaml_keys` attribute.
 
+* `parse_yaml()` and `read_yaml()` now use doubles consistently for integers
+  outside R's non-missing integer range. Previously, `-2147483648` became
+  `NA`, and large integers in sequences could overflow.
+
 * `parse_yaml()` and `read_yaml()` now report an error when expanding aliases
   would exceed 100,000 nodes across the input stream or a nesting depth
   of 512.
