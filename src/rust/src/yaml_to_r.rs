@@ -361,10 +361,7 @@ impl<'input> SpannedEventReceiver<'input> for Loader<'input> {
     }
 }
 
-fn load_yaml_documents<'input>(
-    mut parser: Parser<'input, impl Input>,
-    multi: bool,
-) -> Fallible<Vec<Yaml<'input>>> {
+fn load_yaml_documents(mut parser: Parser<'_, impl Input>, multi: bool) -> Fallible<Vec<Yaml<'_>>> {
     let mut loader = Loader::default();
     parser
         .load(&mut loader, multi)
