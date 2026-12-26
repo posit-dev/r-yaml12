@@ -24,20 +24,6 @@ License:     MIT OR Apache-2.0
 
 -------------------------------------------------------------
 
-Name:        cfg-if
-Repository:  https://github.com/rust-lang/cfg-if
-Authors:     Alex Crichton
-License:     MIT OR Apache-2.0
-
--------------------------------------------------------------
-
-Name:        encoding_rs
-Repository:  https://github.com/hsivonen/encoding_rs
-Authors:     Henri Sivonen
-License:     (Apache-2.0 OR MIT) AND BSD-3-Clause
-
--------------------------------------------------------------
-
 Name:        find-msvc-tools
 Repository:  https://github.com/rust-lang/cc-rs
 Authors:     see https://github.com/rust-lang/cc-rs
@@ -54,7 +40,7 @@ License:     Zlib
 
 Name:        hashbrown
 Repository:  https://github.com/rust-lang/hashbrown
-Authors:     Amanieu d'Antras
+Authors:     see https://github.com/rust-lang/hashbrown
 License:     MIT OR Apache-2.0
 
 -------------------------------------------------------------

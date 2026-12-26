@@ -3,13 +3,14 @@ use crate::r_ext::{self, PreservedSexp};
 use crate::warning::emit_warning;
 use crate::{api_other, Fallible};
 use saphyr::{Mapping, Scalar, Tag, Yaml, YamlLoader};
-use saphyr_parser::{Parser, ScalarStyle};
+use saphyr_parser::{Event, Input, Parser, ScalarStyle, Span, SpannedEventReceiver};
 use savvy::{
     NotAvailableValue, OwnedIntegerSexp, OwnedListSexp, OwnedLogicalSexp, OwnedRealSexp, Sexp,
     StringSexp,
 };
 use savvy_ffi as ffi;
 use std::{
+    borrow::Cow,
     fs,
     mem::{self, MaybeUninit},
 };
@@ -53,7 +54,10 @@ fn yaml_to_robj(
 ) -> Fallible<Sexp> {
     match node {
         Yaml::Value(scalar) => scalar_to_robj(scalar),
-        Yaml::Tagged(tag, inner) => convert_tagged(tag, inner.as_mut(), simplify, handlers),
+        Yaml::Tagged(tag, inner) => {
+            restore_collection_tag(tag);
+            convert_tagged(tag, inner.as_mut(), simplify, handlers)
+        }
         Yaml::Sequence(seq) => sequence_to_robj(seq, simplify, handlers),
         Yaml::Mapping(map) => mapping_to_robj(map, simplify, handlers),
         Yaml::Alias(_) => Err(api_other(
@@ -336,8 +340,7 @@ fn mapping_to_robj(
     let mut entries = Vec::with_capacity(len);
     let mut value_target = None;
 
-    // Both loaders preserve scalar representations. Resolve keys while consuming
-    // the mapping to avoid cloning them.
+    // Resolve keys while consuming the mapping to avoid cloning them.
     for (i, (mut key, mut value)) in mem::take(map).into_iter().enumerate() {
         resolve_representation(&mut key);
 
@@ -345,6 +348,7 @@ fn mapping_to_robj(
         // Keep the handled value alive so we can borrow its string data when
         // constructing R names without allocating.
         let key = if let (Some(registry), Yaml::Tagged(tag, node)) = (handlers, &mut key) {
+            restore_collection_tag(tag);
             if let Some(handler) = registry.get_for_tag(tag.as_ref()) {
                 let value = yaml_to_robj(node.as_mut(), simplify, handlers)?;
                 let value = PreservedSexp::new(r_ext::call1(handler, value)?);
@@ -492,13 +496,68 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
     }
 }
 
-fn load_yaml_documents<'input>(text: &'input str, multi: bool) -> Fallible<Vec<Yaml<'input>>> {
-    let mut parser = Parser::new_from_str(text);
+const YAML_PREFIX: &str = "tag:yaml.org,2002:";
+
+// Saphyr distinguishes the handle and suffix of a tag even when the full
+// URI is identical. Normalize before the loader compares mapping keys.
+struct YamlTags<'a, 'input>(&'a mut YamlLoader<'input, Yaml<'input>>);
+
+impl<'input> SpannedEventReceiver<'input> for YamlTags<'_, 'input> {
+    fn on_event(&mut self, mut event: Event<'input>, span: Span) {
+        match &mut event {
+            Event::Scalar(_, _, _, Some(tag)) => normalize_core_tag(tag),
+            Event::SequenceStart(_, Some(tag)) | Event::MappingStart(_, Some(tag)) => {
+                normalize_core_tag(tag);
+                // Saphyr discards every collection tag with the YAML handle.
+                // Keep the full URI in the handle for tags other than !!seq
+                // and !!map, then split it again before R handler lookup.
+                if tag.is_yaml_core_schema() && !matches!(tag.suffix.as_str(), "seq" | "map") {
+                    let tag = tag.to_mut();
+                    tag.handle.push_str(&tag.suffix);
+                    tag.suffix.clear();
+                }
+            }
+            _ => {}
+        }
+        self.0.on_event(event, span);
+    }
+}
+
+fn normalize_core_tag(tag: &mut Cow<Tag>) {
+    if tag.handle.is_empty()
+        && matches!(
+            tag.suffix.strip_prefix(YAML_PREFIX),
+            Some("str" | "null" | "bool" | "int" | "float" | "seq" | "map")
+        )
+    {
+        let tag = tag.to_mut();
+        tag.handle.push_str(YAML_PREFIX);
+        tag.suffix.drain(..YAML_PREFIX.len());
+    }
+}
+
+fn restore_collection_tag(tag: &mut Cow<Tag>) {
+    if tag.suffix.is_empty() && tag.handle.starts_with(YAML_PREFIX) {
+        let tag = tag.to_mut();
+        tag.suffix.push_str(&tag.handle[YAML_PREFIX.len()..]);
+        tag.handle.truncate(YAML_PREFIX.len());
+    }
+}
+
+fn load_yaml_documents<'input>(
+    mut parser: Parser<'input, impl Input>,
+    multi: bool,
+) -> Fallible<Vec<Yaml<'input>>> {
     let mut loader = YamlLoader::default();
     loader.early_parse(false);
+    // Keep the last value for repeated keys, as documented by parse_yaml().
+    loader.allow_duplicate_keys(true);
     parser
-        .load(&mut loader, multi)
+        .load(&mut YamlTags(&mut loader), multi)
         .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
+    if let Some(err) = loader.error() {
+        return Err(api_other(format!("YAML parse error: {err}")));
+    }
     Ok(loader.into_documents())
 }
 
@@ -518,12 +577,12 @@ pub(crate) fn parse_yaml_impl(
             if first.is_na() {
                 return Err(api_other("`text` must not contain NA strings"));
             }
-            let docs = load_yaml_documents(first, multi)?;
+            let docs = load_yaml_documents(Parser::new_from_str(first), multi)?;
             docs_to_robj(docs, multi, simplify, handlers)
         }
         _ => {
             let joined_iter = joined_lines_iter(&text)?;
-            let docs = load_yaml_documents_iter(joined_iter, multi)?;
+            let docs = load_yaml_documents(Parser::new_from_iter(joined_iter), multi)?;
             docs_to_robj(docs, multi, simplify, handlers)
         }
     }
@@ -590,19 +649,6 @@ impl Iterator for JoinedLinesIter {
     }
 }
 
-fn load_yaml_documents_iter<'input, I>(iter: I, multi: bool) -> Fallible<Vec<Yaml<'input>>>
-where
-    I: Iterator<Item = char> + 'input,
-{
-    let mut parser = Parser::new_from_iter(iter);
-    let mut loader = YamlLoader::default();
-    loader.early_parse(false);
-    parser
-        .load(&mut loader, multi)
-        .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
-    Ok(loader.into_documents())
-}
-
 pub(crate) fn read_yaml_impl(
     path: &str,
     multi: bool,
@@ -614,6 +660,6 @@ pub(crate) fn read_yaml_impl(
 
     let contents = fs::read_to_string(path)
         .map_err(|err| api_other(format!("Failed to read `{path}`: {err}")))?;
-    let docs = load_yaml_documents(&contents, multi)?;
+    let docs = load_yaml_documents(Parser::new_from_str(&contents), multi)?;
     docs_to_robj(docs, multi, simplify, handlers)
 }

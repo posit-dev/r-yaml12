@@ -14,11 +14,7 @@ pub(crate) fn emit_warning(message: &str) -> Fallible<()> {
 
     unsafe {
         savvy::unwind_protect(|| {
-            Rf_warningcall(
-                ffi::R_NilValue,
-                b"%s\0".as_ptr() as *const c_char,
-                c_message.as_ptr(),
-            );
+            Rf_warningcall(ffi::R_NilValue, c"%s".as_ptr(), c_message.as_ptr());
             ffi::R_NilValue
         })?;
     }
