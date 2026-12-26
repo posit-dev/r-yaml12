@@ -2,7 +2,7 @@ use crate::handlers::HandlerRegistry;
 use crate::r_ext::{self, PreservedSexp};
 use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml, YamlLoader};
-use saphyr_parser::{Event, Input, Parser, ScalarStyle, Span, SpannedEventReceiver};
+use saphyr_parser::{Event, Input, Parser, ScalarStyle, SpannedEventReceiver};
 use savvy::{
     NotAvailableValue, OwnedIntegerSexp, OwnedListSexp, OwnedLogicalSexp, OwnedRealSexp, Sexp,
     StringSexp,
@@ -339,11 +339,11 @@ fn normalize_tag(tag: &mut Tag) {
     tag.handle.clear();
 }
 
-#[derive(Default)]
-struct Loader<'input>(YamlLoader<'input, Yaml<'input>>);
-
-impl<'input> SpannedEventReceiver<'input> for Loader<'input> {
-    fn on_event(&mut self, mut event: Event<'input>, span: Span) {
+fn load_yaml_documents(parser: Parser<'_, impl Input>, multi: bool) -> Fallible<Vec<Yaml<'_>>> {
+    let mut loader = YamlLoader::default();
+    for item in parser {
+        let (mut event, span) =
+            item.map_err(|err| api_other(format!("YAML parse error: {err}")))?;
         match &mut event {
             Event::Scalar(_, style, _, Some(tag)) => {
                 normalize_tag(tag.to_mut());
@@ -357,19 +357,16 @@ impl<'input> SpannedEventReceiver<'input> for Loader<'input> {
             }
             _ => {}
         }
-        self.0.on_event(event, span);
+        let done = !multi && matches!(event, Event::DocumentEnd);
+        loader.on_event(event, span);
+        if done {
+            break;
+        }
     }
-}
-
-fn load_yaml_documents(mut parser: Parser<'_, impl Input>, multi: bool) -> Fallible<Vec<Yaml<'_>>> {
-    let mut loader = Loader::default();
-    parser
-        .load(&mut loader, multi)
-        .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
-    if let Some(err) = loader.0.error() {
+    if let Some(err) = loader.error() {
         return Err(api_other(format!("YAML parse error: {err}")));
     }
-    Ok(loader.0.into_documents())
+    Ok(loader.into_documents())
 }
 
 pub(crate) fn parse_yaml_impl(
