@@ -1,6 +1,6 @@
 use crate::handlers::HandlerRegistry;
 use crate::r_ext::{self, PreservedSexp};
-use crate::{Fallible, api_other};
+use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml, YamlLoader};
 use saphyr_parser::{Event, Input, Parser, ScalarStyle, Span, SpannedEventReceiver};
 use savvy::{
@@ -320,8 +320,6 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
     }
 }
 
-const YAML_PREFIX: &str = "tag:yaml.org,2002:";
-
 // Let Saphyr resolve built-in tags before comparing keys. Keep all other
 // tags in verbatim form so Saphyr preserves them and R sees the full name.
 fn normalize_tag(tag: &mut Tag) {
@@ -419,7 +417,7 @@ fn docs_to_robj(
     }
 }
 
-fn joined_lines_iter(text: &StringSexp) -> Fallible<JoinedLinesIter> {
+pub(crate) fn joined_lines_iter(text: &StringSexp) -> Fallible<impl Iterator<Item = char>> {
     let mut lines = Vec::with_capacity(text.len());
     for i in 0..text.len() {
         let line = r_ext::string_elt(text, i)?;
@@ -428,40 +426,10 @@ fn joined_lines_iter(text: &StringSexp) -> Fallible<JoinedLinesIter> {
         }
         lines.push(line);
     }
-    Ok(JoinedLinesIter::new(lines))
-}
-
-struct JoinedLinesIter {
-    lines: Vec<&'static str>,
-    index: usize,
-    current: std::str::Chars<'static>,
-}
-
-impl JoinedLinesIter {
-    fn new(lines: Vec<&'static str>) -> Self {
-        let current = lines.first().copied().unwrap_or("").chars();
-        Self {
-            lines,
-            index: 1,
-            current,
-        }
-    }
-}
-
-impl Iterator for JoinedLinesIter {
-    type Item = char;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if let Some(ch) = self.current.next() {
-            return Some(ch);
-        }
-        if self.index < self.lines.len() {
-            self.current = self.lines[self.index].chars();
-            self.index += 1;
-            return Some('\n');
-        }
-        None
-    }
+    Ok(lines
+        .into_iter()
+        .enumerate()
+        .flat_map(|(i, line)| (i != 0).then_some('\n').into_iter().chain(line.chars())))
 }
 
 pub(crate) fn read_yaml_impl(

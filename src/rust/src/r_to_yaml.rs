@@ -1,6 +1,6 @@
 use crate::emitter::YamlEmitter;
 use crate::r_ext;
-use crate::{Fallible, api_other};
+use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml};
 use savvy::{
     IntegerSexp, ListSexp, LogicalSexp, NotAvailableValue, RealSexp, Sexp, StringSexp, TypedSexp,
@@ -234,76 +234,36 @@ fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
 }
 
 fn apply_tag_if_present(robj: &Sexp, node: Yaml<'static>) -> Fallible<Yaml<'static>> {
-    if let Some(tag) = extract_yaml_tag(robj)? {
-        // saphyr represents a bare `!` tag as handle="" / suffix="!" when parsing,
-        // but the emitter cannot round-trip that shape. Normalize to handle="!" /
-        // suffix="" so the output is a single `!` tag that still round-trips.
-        let tag = if tag.handle.is_empty() && tag.suffix.as_str() == "!" {
-            Tag {
-                handle: "!".to_string(),
-                suffix: String::new(),
-            }
-        } else {
-            tag
-        };
-        Ok(Yaml::Tagged(Cow::Owned(tag), Box::new(node)))
-    } else {
-        Ok(node)
-    }
-}
-
-fn extract_yaml_tag(robj: &Sexp) -> Fallible<Option<Tag>> {
-    let attr = match r_ext::get_attrib_sym(robj, r_ext::sym_yaml_tag()) {
-        Some(value) => value,
-        None => return Ok(None),
+    let Some(attr) = r_ext::get_attrib_sym(robj, r_ext::sym_yaml_tag()) else {
+        return Ok(node);
     };
-    let tag_str = r_ext::as_string_scalar(&attr)?.ok_or_else(|| {
+    let tag = r_ext::as_string_scalar(&attr)?.ok_or_else(|| {
         api_other(
             "Invalid `yaml_tag` attribute: expected a single, non-missing string. Must not be NA",
         )
     })?;
-    let tag_str = tag_str.trim();
-    if tag_str.is_empty() {
-        return Ok(None);
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return Ok(node);
     }
 
-    let invalid_tag_error = || api_other(format!("Invalid YAML tag `{tag_str}`"));
+    if matches!(tag, "!!" | YAML_PREFIX) {
+        return Err(api_other(format!("Invalid YAML tag `{tag}`")));
+    }
 
-    let tag = if tag_str == "!" {
-        Tag {
-            handle: String::new(),
-            suffix: "!".to_string(),
-        }
-    } else if let Some(rest) = tag_str
-        .strip_prefix("!!")
-        .or_else(|| tag_str.strip_prefix("tag:yaml.org,2002:"))
-    {
-        if rest.is_empty() {
-            return Err(invalid_tag_error());
-        }
-        let mut suffix = String::with_capacity(rest.len() + 1);
-        suffix.push('!');
-        suffix.push_str(rest);
-        Tag {
-            handle: "!".to_string(),
-            suffix,
-        }
-    } else if let Some(rest) = tag_str.strip_prefix('!') {
-        if rest.is_empty() {
-            return Err(invalid_tag_error());
-        }
-        Tag {
-            handle: "!".to_string(),
-            suffix: rest.to_string(),
-        }
+    // Tag's Display implementation writes the initial `!`.
+    let suffix = if let Some(name) = tag.strip_prefix('!') {
+        name.to_string()
+    } else if let Some(name) = tag.strip_prefix(YAML_PREFIX) {
+        format!("!{name}")
     } else {
-        Tag {
-            handle: "!".to_string(),
-            suffix: format!("<{tag_str}>"),
-        }
+        format!("<{tag}>")
     };
-
-    Ok(Some(tag))
+    let tag = Tag {
+        handle: "!".to_string(),
+        suffix,
+    };
+    Ok(Yaml::Tagged(Cow::Owned(tag), Box::new(node)))
 }
 
 pub(crate) fn format_yaml_impl(

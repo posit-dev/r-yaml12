@@ -13,7 +13,7 @@
 use core::fmt::{self, Write as _};
 use std::borrow::Cow;
 
-use saphyr::{EmitError, Mapping, Scalar, Tag, Yaml};
+use saphyr::{EmitError, Mapping, Scalar, Yaml};
 
 const INDENT: &str = "  ";
 
@@ -673,14 +673,6 @@ fn rendered_string_length(string: &str) -> usize {
         }
 }
 
-fn rendered_tag_length(tag: &Tag) -> usize {
-    if tag.handle == "!" {
-        1 + tag.suffix.chars().count()
-    } else {
-        tag.handle.chars().count() + 1 + tag.suffix.chars().count()
-    }
-}
-
 /// Return the length of an implicit key's emitted representation, or `None`
 /// when the key requires explicit mapping syntax regardless of length.
 fn implicit_key_length(key: &Yaml<'_>) -> Option<usize> {
@@ -696,9 +688,8 @@ fn implicit_key_length(key: &Yaml<'_>) -> Option<usize> {
         }
         Yaml::Value(Scalar::Null) => Some(1),
         Yaml::Tagged(tag, node) => implicit_key_length(node).map(|length| {
-            rendered_tag_length(tag)
-                .saturating_add(1)
-                .saturating_add(length)
+            // The emitter gets tags with a single `!` handle and adds a space.
+            length + tag.suffix.chars().count() + 2
         }),
         Yaml::Mapping(_) | Yaml::Sequence(_) => None,
         Yaml::Representation(_, _, _) | Yaml::Alias(_) | Yaml::BadValue => {

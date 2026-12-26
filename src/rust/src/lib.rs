@@ -13,6 +13,7 @@ use savvy_ffi::DllInfo;
 pub(crate) type Fallible<T> = savvy::Result<T>;
 
 pub(crate) const R_STRING_MAX_BYTES: usize = i32::MAX as usize;
+const YAML_PREFIX: &str = "tag:yaml.org,2002:";
 
 fn api_other(msg: impl Into<String>) -> savvy::Error {
     savvy::Error::new(msg.into())
@@ -73,19 +74,7 @@ fn dbg_yaml_native(text: StringSexp) -> savvy::Result<Sexp> {
         return Ok(null());
     }
 
-    let mut joined = String::new();
-    for idx in 0..text.len() {
-        let part = r_ext::string_elt(&text, idx)?;
-        if part.is_na() {
-            Err(api_other("`text` must not contain NA strings"))?;
-        }
-        if idx > 0 {
-            joined.push('\n');
-        }
-        joined.push_str(part);
-    }
-
-    let docs = Yaml::load_from_str(&joined)
+    let docs = Yaml::load_from_iter(yaml_to_r::joined_lines_iter(&text)?)
         .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
     savvy::io::r_print(&format!("{:#?}", docs), true);
     Ok(null())

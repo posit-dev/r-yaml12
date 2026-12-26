@@ -7,6 +7,9 @@
 * `format_yaml()` and `write_yaml()` now reject duplicate keys supplied
   through the `yaml_keys` attribute.
 
+* A handler for `tag:yaml.org,2002:set` now matches both `!!set` and
+  `!<tag:yaml.org,2002:set>`. This also applies to other non-core tags.
+
 * `parse_yaml()` and `read_yaml()` now use doubles consistently for integers
   outside R's non-missing integer range. Previously, `-2147483648` became
   `NA`, and large integers in sequences could overflow.
