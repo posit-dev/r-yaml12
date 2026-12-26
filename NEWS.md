@@ -21,6 +21,9 @@
 * Switched to upstream Saphyr 0.5.0 and updated Savvy to 0.11.0. Source
   installs now require Cargo and rustc 1.85 or newer.
 
+* Fixed Windows source builds with Rust 1.100 and newer
+  (@yutannihilation, #41).
+
 * Added a package-owned command for refreshing the complete locked Rust
   dependency snapshot. Its portable archive writer omits macOS metadata that
   can otherwise produce warnings when Windows extracts the vendored crates.

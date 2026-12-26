@@ -16,6 +16,11 @@ NULL
 #' and before R handlers run. For example, `key` and `"key"` are the same
 #' string key, while `1` and `"1"` are distinct integer and string keys.
 #'
+#' @section Alias expansion:
+#' Expanding aliases can add at most 100,000 nodes across the parsed
+#' documents. An alias that would place a node deeper than 512 levels also
+#' causes an error. The root of each document is at level one.
+#'
 #' @param text Character vector; elements are concatenated with `"\n"`.
 #' @param path Scalar string path to a YAML file. Tilde prefixes (`~`) are
 #'   expanded as by [base::path.expand()].

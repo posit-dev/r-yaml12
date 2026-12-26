@@ -44,6 +44,13 @@ and before R handlers run. For example, \code{key} and \code{"key"} are the same
 string key, while \code{1} and \code{"1"} are distinct integer and string keys.
 }
 
+\section{Alias expansion}{
+
+Expanding aliases can add at most 100,000 nodes across the parsed
+documents. An alias that would place a node deeper than 512 levels also
+causes an error. The root of each document is at level one.
+}
+
 \examples{
 dput(parse_yaml("foo: [1, 2, 3]"))
 
