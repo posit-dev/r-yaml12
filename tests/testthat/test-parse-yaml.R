@@ -94,6 +94,11 @@ test_that("parse_yaml rejects duplicate mapping keys", {
     parse_yaml("%TAG !y! tag:yaml.org,2002\n---\n!y!:int 1: first\n1: last"),
     "duplicated key in mapping"
   )
+  expect_error(
+    parse_yaml('"12": first\n! 12: last\n---\n[', multi = TRUE),
+    "duplicated key in mapping"
+  )
+  expect_identical(parse_yaml("! 12: value"), list(`12` = "value"))
   expect_identical(
     attr(parse_yaml('!!int "1": number\n"1": string'), "yaml_keys"),
     list(1L, "1")
@@ -578,6 +583,10 @@ test_that("parse_yaml errors clearly on invalid canonical tags", {
   expect_snapshot(error = TRUE, parse_yaml("!!int foo"))
   expect_snapshot(error = TRUE, parse_yaml("!!null foo"))
   expect_error(parse_yaml("!!int foo: a\nb: c"), "invalid YAML scalar")
+  expect_error(
+    parse_yaml("!!bool wrong: a\n!!int okay: b"),
+    "invalid YAML scalar"
+  )
 })
 
 test_that("parse_yaml preserves unknown core tags", {

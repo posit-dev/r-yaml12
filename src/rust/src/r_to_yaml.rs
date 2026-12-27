@@ -191,6 +191,9 @@ fn duplicate_key(index: usize) -> savvy::Error {
 // Explicit tags must survive emission, but can change key identity on input.
 // Resolve just the keys with the same loader as parse_yaml(), e.g. !!str x and x.
 fn check_tagged_keys(mapping: &Mapping) -> Fallible<()> {
+    if !mapping.keys().any(has_tag) {
+        return Ok(());
+    }
     let mut text = String::new();
     YamlEmitter::new(&mut text)
         .dump_docs(mapping.keys())
@@ -222,12 +225,12 @@ fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
                 .insert(robj_to_yaml(&key)?, robj_to_yaml(&value)?)
                 .is_some()
             {
+                // An invalid tagged scalar takes precedence over a repeated key.
+                check_tagged_keys(&mapping)?;
                 return Err(duplicate_key(i));
             }
         }
-        if mapping.len() > 1 && mapping.keys().any(has_tag) {
-            check_tagged_keys(&mapping)?;
-        }
+        check_tagged_keys(&mapping)?;
         return Ok(Yaml::Mapping(mapping));
     }
 

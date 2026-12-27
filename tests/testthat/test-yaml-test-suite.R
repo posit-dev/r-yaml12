@@ -127,16 +127,17 @@ for (case in test_cases) {
 
       parsed_tags <- collect_yaml_tags(parsed)
       expected_tags <- extract_event_tags(case)
-      converted_core_tags <- paste0(
-        "tag:yaml.org,2002:",
-        c("bool", "int", "float", "null", "str", "seq", "map")
+      resolved_tags <- c(
+        "!",
+        paste0(
+          "tag:yaml.org,2002:",
+          c("bool", "int", "float", "null", "str", "seq", "map")
+        )
       )
-      expected_preserved_tags <- expected_tags[
-        !expected_tags %in% converted_core_tags
-      ]
+      expected_preserved_tags <- setdiff(expected_tags, resolved_tags)
       expect_equal(
         sort(unique(parsed_tags)),
-        sort(unique(expected_preserved_tags)),
+        sort(expected_preserved_tags),
         info = paste("yaml_tag mismatch for", case_title)
       )
 

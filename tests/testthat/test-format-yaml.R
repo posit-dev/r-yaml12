@@ -1324,6 +1324,9 @@ test_that("format_yaml errors on duplicate mapping keys", {
   attr(dup_keys, "yaml_keys") <- list(tagged, "y")
   expect_identical(format_yaml(dup_keys), "!!str x: a\ny: b")
 
+  attr(dup_keys, "yaml_keys") <- list("12", structure("12", yaml_tag = "!"))
+  expect_error(format_yaml(dup_keys), "Duplicate mapping key")
+
   expect_error(
     format_yaml(list(a = 1, a = 2)),
     "Duplicate mapping key `a`"
@@ -1344,6 +1347,14 @@ test_that("format_yaml errors on duplicate mapping keys", {
     "Duplicate mapping key `(empty string)`",
     fixed = TRUE
   )
+})
+
+test_that("format_yaml rejects invalid scalar tags on mapping keys", {
+  bad_key <- structure(1, yaml_tag = "!!int")
+  value <- structure(list("a"), yaml_keys = list(bad_key))
+  expect_error(format_yaml(value), "invalid YAML scalar")
+  value <- structure(list("a", "b"), yaml_keys = list(bad_key, bad_key))
+  expect_error(format_yaml(value), "invalid YAML scalar")
 })
 
 test_that("format_yaml round-trips mixed NA and empty names", {
@@ -1549,11 +1560,10 @@ test_that("format_yaml errors clearly on invalid yaml_tag", {
   )
 })
 
-test_that("format_yaml round-trips bare local tag handle", {
+test_that("a bare ! requests a string when read back", {
   tagged <- structure(1, yaml_tag = "!")
   encoded <- format_yaml(tagged)
   expect_identical(encoded, "! 1.0")
 
-  reparsed <- parse_yaml(encoded)
-  expect_identical(reparsed, structure("1.0", yaml_tag = "!"))
+  expect_identical(parse_yaml(encoded), "1.0")
 })

@@ -7,7 +7,7 @@ use savvy::{
     NotAvailableValue, OwnedIntegerSexp, OwnedListSexp, OwnedLogicalSexp, OwnedRealSexp, Sexp,
     StringSexp,
 };
-use std::{fs, mem};
+use std::{borrow::Cow, fs, mem};
 
 fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry<'_>) -> Fallible<Sexp> {
     match node {
@@ -322,15 +322,20 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
 
 // A %TAG directive can split the URI anywhere. Only give Saphyr the core
 // handle for built-in tags. R handlers need the full name for all others.
-fn normalize_tag(tag: &mut Tag) {
-    tag.suffix.insert_str(0, &tag.handle);
-    tag.handle.clear();
-    if matches!(
-        tag.suffix.strip_prefix(YAML_PREFIX),
+fn normalize_tag(tag: &mut Option<Cow<Tag>>) {
+    let Some(t) = tag else { return };
+    let t = t.to_mut();
+    t.suffix.insert_str(0, &t.handle);
+    t.handle.clear();
+    if t.suffix == "!" {
+        // A non-specific ! requests the default string, sequence or mapping type.
+        *tag = None;
+    } else if matches!(
+        t.suffix.strip_prefix(YAML_PREFIX),
         Some("str" | "null" | "bool" | "int" | "float" | "seq" | "map")
     ) {
-        tag.handle.push_str(YAML_PREFIX);
-        tag.suffix.drain(..YAML_PREFIX.len());
+        t.handle.push_str(YAML_PREFIX);
+        t.suffix.drain(..YAML_PREFIX.len());
     }
 }
 
@@ -343,19 +348,25 @@ pub(crate) fn load_yaml_documents(
         let (mut event, span) =
             item.map_err(|err| api_other(format!("YAML parse error: {err}")))?;
         match &mut event {
-            Event::Scalar(_, style, _, Some(tag)) => {
-                normalize_tag(tag.to_mut());
-                *style = if tag.is_yaml_core_schema() {
-                    // Saphyr otherwise treats even an explicit !!int "1" as a string.
-                    ScalarStyle::Plain
+            Event::Scalar(value, style, _, tag @ Some(_)) => {
+                normalize_tag(tag);
+                if let Some(core) = tag.as_ref().filter(|t| t.is_yaml_core_schema()) {
+                    // Explicit tags take precedence over quoting (e.g. !!int "1").
+                    *style = ScalarStyle::Plain;
+                    // Invalid scalars become BadValue, which would compare equal.
+                    if Scalar::parse_from_cow_and_metadata(Cow::Borrowed(value), *style, Some(core))
+                        .is_none()
+                    {
+                        return Err(api_other(
+                            "Unsupported YAML: Encountered an invalid YAML scalar value",
+                        ));
+                    }
                 } else {
-                    // Custom handlers receive the original text, even for !tag 123.
-                    ScalarStyle::SingleQuoted
-                };
+                    // Preserve text for bare ! and custom handlers, even for !tag 123.
+                    *style = ScalarStyle::SingleQuoted;
+                }
             }
-            Event::SequenceStart(_, Some(tag)) | Event::MappingStart(_, Some(tag)) => {
-                normalize_tag(tag.to_mut());
-            }
+            Event::SequenceStart(_, tag) | Event::MappingStart(_, tag) => normalize_tag(tag),
             _ => {}
         }
         let done = !multi && matches!(event, Event::DocumentEnd);

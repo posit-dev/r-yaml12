@@ -6,9 +6,11 @@ NULL
 #'
 #' `parse_yaml()` takes strings of YAML; `read_yaml()` reads from a file path.
 #'
-#' YAML tags without a corresponding `handler` are preserved in a `yaml_tag`
-#' attribute. Mappings with keys that are not all simple scalar strings are
-#' returned as a named list with a `yaml_keys` attribute.
+#' Custom YAML tags without a corresponding handler are preserved in a
+#' `yaml_tag` attribute. A bare `!` requests the default type (string,
+#' sequence or mapping) and leaves no attribute. Mappings with keys that are
+#' not all simple scalar strings are returned as a named list with a
+#' `yaml_keys` attribute.
 #'
 #' @section Duplicate mapping keys:
 #' `parse_yaml()` and `read_yaml()` throw an error if a key occurs more than
@@ -101,8 +103,10 @@ dbg_yaml <- function(text) {
 #'
 #' Mapping keys must be unique. Both functions check the keys supplied in
 #' the `yaml_keys` attribute, or the list names when that attribute is absent.
-#' As in [parse_yaml()], the order of entries matters when a key is itself
-#' a mapping.
+#' Tagged keys must resolve to valid YAML values. For example, use the
+#' integer `1L` with `yaml_tag = "!!int"` since the double `1` would be
+#' written as `1.0`. As in [parse_yaml()], the order of entries matters when
+#' a key is itself a mapping.
 #'
 #' Long single-line strings and multiline strings containing unindented,
 #' single-line paragraphs separated by exactly one blank line are

@@ -32,9 +32,11 @@ document. When \code{multi = TRUE}, returns a list of parsed documents.
 \code{parse_yaml()} takes strings of YAML; \code{read_yaml()} reads from a file path.
 }
 \details{
-YAML tags without a corresponding \code{handler} are preserved in a \code{yaml_tag}
-attribute. Mappings with keys that are not all simple scalar strings are
-returned as a named list with a \code{yaml_keys} attribute.
+Custom YAML tags without a corresponding handler are preserved in a
+\code{yaml_tag} attribute. A bare \code{!} requests the default type (string,
+sequence or mapping) and leaves no attribute. Mappings with keys that are
+not all simple scalar strings are returned as a named list with a
+\code{yaml_keys} attribute.
 }
 \section{Duplicate mapping keys}{
 
