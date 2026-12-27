@@ -339,7 +339,10 @@ fn normalize_tag(tag: &mut Tag) {
     tag.handle.clear();
 }
 
-fn load_yaml_documents(parser: Parser<'_, impl Input>, multi: bool) -> Fallible<Vec<Yaml<'_>>> {
+pub(crate) fn load_yaml_documents(
+    parser: Parser<'_, impl Input>,
+    multi: bool,
+) -> Fallible<Vec<Yaml<'_>>> {
     let mut loader = YamlLoader::default();
     for item in parser {
         let (mut event, span) =
@@ -347,10 +350,13 @@ fn load_yaml_documents(parser: Parser<'_, impl Input>, multi: bool) -> Fallible<
         match &mut event {
             Event::Scalar(_, style, _, Some(tag)) => {
                 normalize_tag(tag.to_mut());
-                if !tag.is_yaml_core_schema() {
+                *style = if tag.is_yaml_core_schema() {
+                    // Saphyr otherwise treats even an explicit !!int "1" as a string.
+                    ScalarStyle::Plain
+                } else {
                     // Custom handlers receive the original text, even for !tag 123.
-                    *style = ScalarStyle::SingleQuoted;
-                }
+                    ScalarStyle::SingleQuoted
+                };
             }
             Event::SequenceStart(_, Some(tag)) | Event::MappingStart(_, Some(tag)) => {
                 normalize_tag(tag.to_mut());

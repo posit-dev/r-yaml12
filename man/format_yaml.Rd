@@ -41,6 +41,8 @@ start (\verb{---}) marker. Both functions honor a \code{yaml_tag} attribute on v
 
 Mapping keys must be unique. Both functions check the keys supplied in
 the \code{yaml_keys} attribute, or the list names when that attribute is absent.
+As in \code{\link[=parse_yaml]{parse_yaml()}}, the order of entries matters when a key is itself
+a mapping.
 
 Long single-line strings and multiline strings containing unindented,
 single-line paragraphs separated by exactly one blank line are

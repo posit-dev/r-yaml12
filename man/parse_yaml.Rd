@@ -41,7 +41,11 @@ returned as a named list with a \code{yaml_keys} attribute.
 \code{parse_yaml()} and \code{read_yaml()} throw an error if a key occurs more than
 once in the same mapping. Keys are compared after YAML type resolution
 and before R handlers run. For example, \code{key} and \code{"key"} are the same
-string key, while \code{1} and \code{"1"} are distinct integer and string keys.
+string key. Both \code{1} and \verb{!!int "1"} are integer keys, distinct from the
+string key \code{"1"}.
+
+When a key is itself a mapping, Saphyr compares its entries in order.
+It treats \verb{\{x: 1, y: 2\}} and \verb{\{y: 2, x: 1\}} as distinct keys.
 }
 
 \section{Alias expansion}{

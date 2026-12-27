@@ -179,7 +179,10 @@ impl<'a> YamlEmitter<'a> {
     ///
     /// Each document is preceded by a document start marker (`---`) and
     /// followed by a newline.
-    pub fn dump_docs(&mut self, docs: &[Yaml]) -> EmitResult {
+    pub fn dump_docs<'b, 'input: 'b>(
+        &mut self,
+        docs: impl IntoIterator<Item = &'b Yaml<'input>>,
+    ) -> EmitResult {
         for doc in docs {
             self.dump(doc)?;
             self.writer.write_str("\n")?;

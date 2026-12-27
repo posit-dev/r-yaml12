@@ -14,7 +14,11 @@ NULL
 #' `parse_yaml()` and `read_yaml()` throw an error if a key occurs more than
 #' once in the same mapping. Keys are compared after YAML type resolution
 #' and before R handlers run. For example, `key` and `"key"` are the same
-#' string key, while `1` and `"1"` are distinct integer and string keys.
+#' string key. Both `1` and `!!int "1"` are integer keys, distinct from the
+#' string key `"1"`.
+#'
+#' When a key is itself a mapping, Saphyr compares its entries in order.
+#' It treats `{x: 1, y: 2}` and `{y: 2, x: 1}` as distinct keys.
 #'
 #' @section Alias expansion:
 #' Expanding aliases can add at most 100,000 nodes across the parsed
@@ -81,6 +85,8 @@ dbg_yaml <- function(text) {
 #'
 #' Mapping keys must be unique. Both functions check the keys supplied in
 #' the `yaml_keys` attribute, or the list names when that attribute is absent.
+#' As in [parse_yaml()], the order of entries matters when a key is itself
+#' a mapping.
 #'
 #' Long single-line strings and multiline strings containing unindented,
 #' single-line paragraphs separated by exactly one blank line are

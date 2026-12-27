@@ -1309,6 +1309,13 @@ test_that("format_yaml errors on duplicate mapping keys", {
   dup_keys <- structure(list("a", "b"), yaml_keys = list(1L, 1L))
   expect_error(format_yaml(dup_keys), "Duplicate mapping key")
 
+  tagged <- structure("x", yaml_tag = "!!str")
+  attr(dup_keys, "yaml_keys") <- list("x", tagged)
+  expect_error(format_yaml(dup_keys), "Duplicate mapping key")
+
+  attr(dup_keys, "yaml_keys") <- list(tagged, "y")
+  expect_identical(format_yaml(dup_keys), "!!str x: a\ny: b")
+
   expect_error(
     format_yaml(list(a = 1, a = 2)),
     "Duplicate mapping key `a`"

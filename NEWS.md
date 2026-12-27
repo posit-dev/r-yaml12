@@ -5,7 +5,12 @@
   Previously, a repeated key could silently overwrite an earlier value.
 
 * `format_yaml()` and `write_yaml()` now reject duplicate keys supplied
-  through the `yaml_keys` attribute.
+  through the `yaml_keys` attribute, including equivalent tagged keys such
+  as `!!str x` and `x`. When a key is itself a mapping, both readers and
+  writers compare its entries in order.
+
+* Explicit scalar tags now take precedence over quoting. For example,
+  `!!int "1"` parses as the integer `1L`.
 
 * A handler for `tag:yaml.org,2002:set` now matches both `!!set` and
   `!<tag:yaml.org,2002:set>`. This also applies to other non-core tags.

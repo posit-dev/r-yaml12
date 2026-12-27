@@ -1,12 +1,14 @@
 use crate::emitter::YamlEmitter;
 use crate::r_ext;
+use crate::yaml_to_r::load_yaml_documents;
 use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml};
+use saphyr_parser::Parser;
 use savvy::{
     IntegerSexp, ListSexp, LogicalSexp, NotAvailableValue, RealSexp, Sexp, StringSexp, TypedSexp,
 };
 use savvy_ffi as ffi;
-use std::{borrow::Cow, fs, io::Write, os::raw::c_char};
+use std::{borrow::Cow, collections::HashSet, fs, io::Write, os::raw::c_char};
 
 pub(crate) fn yaml_body(yaml: &str, multi: bool) -> &str {
     if multi || !yaml.starts_with("---\n") {
@@ -170,6 +172,39 @@ fn character_to_yaml(robj: StringSexp) -> Fallible<Yaml<'static>> {
     Ok(Yaml::Sequence(values))
 }
 
+fn has_tag(node: &Yaml) -> bool {
+    match node {
+        Yaml::Tagged(..) => true,
+        Yaml::Sequence(items) => items.iter().any(has_tag),
+        Yaml::Mapping(map) => map.iter().any(|(k, v)| has_tag(k) || has_tag(v)),
+        _ => false,
+    }
+}
+
+fn duplicate_key(index: usize) -> savvy::Error {
+    api_other(format!(
+        "Duplicate mapping key at `yaml_keys` position {}",
+        index + 1
+    ))
+}
+
+// Explicit tags must survive emission, but can change key identity on input.
+// Resolve just the keys with the same loader as parse_yaml(), e.g. !!str x and x.
+fn check_tagged_keys(mapping: &Mapping) -> Fallible<()> {
+    let mut text = String::new();
+    YamlEmitter::new(&mut text)
+        .dump_docs(mapping.keys())
+        .map_err(|err| api_other(err.to_string()))?;
+    let keys = load_yaml_documents(Parser::new_from_str(&text), true)?;
+    let mut seen = HashSet::with_capacity(keys.len());
+    for (i, key) in keys.into_iter().enumerate() {
+        if !seen.insert(key) {
+            return Err(duplicate_key(i));
+        }
+    }
+    Ok(())
+}
+
 fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
     if let Some(keys_attr) = r_ext::get_attrib_sym(robj, r_ext::sym_yaml_keys()) {
         let keys = ListSexp::try_from(keys_attr)
@@ -187,11 +222,11 @@ fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
                 .insert(robj_to_yaml(&key)?, robj_to_yaml(&value)?)
                 .is_some()
             {
-                return Err(api_other(format!(
-                    "Duplicate mapping key at `yaml_keys` position {}",
-                    i + 1
-                )));
+                return Err(duplicate_key(i));
             }
+        }
+        if mapping.len() > 1 && mapping.keys().any(has_tag) {
+            check_tagged_keys(&mapping)?;
         }
         return Ok(Yaml::Mapping(mapping));
     }
