@@ -137,22 +137,22 @@ str(parsed)
 cat(format_yaml(parsed))
 ```
 
-Use `identity` to keep the digits intact when writing the IDs back
-as YAML strings. For calculations, you can instead use
-`bit64::as.integer64` for decimal integers in the signed 64-bit range
-except `-9223372036854775808`, which `bit64` reserves for `NA`. For
-decimal integers of arbitrary size, one option is `bignum::biginteger`.
+Use `identity` to keep the digits intact when writing the IDs back as
+YAML strings. For calculations, `bignum::biginteger` can read both
+IDs above. You can also use `bit64::as.integer64` to read the first ID.
 
-Convert these objects to decimal strings before writing them.
-For an `integer64` value `x`, use `as.character(x)`. Passing `x` directly
+Check that your handler accepts the range and spelling of your data.
+It receives any sign, leading zeros and radix prefix. For example,
+`bignum` 0.3.2 returns `NA` for `+0016` because of the leading `+`, and
+`bit64` reserves `-9223372036854775808` for `NA`. With an explicit tag,
+the handler also decides whether the text is valid.
+
+Convert the results to decimal strings before writing them. For an
+`integer64` value `x`, use `as.character(x)`. Passing `x` directly
 to `format_yaml()` or `write_yaml()` writes the underlying double.
 For a `biginteger` value, use `format(x, notation = "dec")`.
 
-Choose a handler that accepts the spellings in your data. It receives
-any sign, leading zeros and radix prefix. With an explicit tag, the
-handler also decides whether the text is valid.
-
-The same approach works for `float`, `bool`, `null`, and `str`. The
+You can also register handlers for `float`, `bool`, `null`, and `str`. The
 handler runs once per matching scalar, including mapping keys. A
 sequence containing handled scalars becomes an R list.
 
