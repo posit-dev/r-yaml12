@@ -395,7 +395,11 @@ test_that("parse_yaml applies handlers to tagged nodes", {
   )
 })
 
-test_that("parse_yaml resolves YAML tags before calling collection handlers", {
+test_that("parse_yaml matches handlers by resolved tag name", {
+  expect_identical(
+    parse_yaml("!<gizmo> foo", handlers = list(gizmo = toupper)),
+    "FOO"
+  )
   expect_identical(
     parse_yaml(
       c("items: !!set {a, b}", "more: !<tag:yaml.org,2002:set> {c, d}"),

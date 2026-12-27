@@ -16,8 +16,9 @@
   error. A bare `!` now requests the default type without adding a
   `yaml_tag` attribute. For example, `! 12` parses as the string `"12"`.
 
-* A handler for `tag:yaml.org,2002:set` now matches both `!!set` and
-  `!<tag:yaml.org,2002:set>`. This also applies to other non-core tags.
+* Handlers now match custom tags by their resolved names. For example,
+  `gizmo` matches `!<gizmo>`, and `tag:yaml.org,2002:set` matches both
+  `!!set` and `!<tag:yaml.org,2002:set>`.
   Without a handler, `yaml_tag` now uses verbatim syntax when needed
   to preserve a custom tag on output. For example, `!<!!null>` stays
   distinct from the built-in `!!null`.

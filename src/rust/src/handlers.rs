@@ -22,12 +22,6 @@ pub(crate) fn from_robj(handlers: &Sexp) -> Fallible<HandlerRegistry<'_>> {
         if name.is_na() || name.is_empty() {
             return Err(invalid_list());
         }
-        if name
-            .split_once(['!', ':'])
-            .is_none_or(|(_, suffix)| suffix.is_empty())
-        {
-            return Err(api_other("`handlers` names must be valid YAML tag strings"));
-        }
         let value = unsafe { list.get_by_index_unchecked(i) };
         let handler = FunctionSexp::try_from(value).map_err(|_| {
             api_other(format!(

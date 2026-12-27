@@ -10,11 +10,11 @@ NULL
 #' `yaml_tag` attribute. This usually holds the resolved name. When writing
 #' that name would change its meaning, the attribute uses verbatim syntax.
 #' For example, `!<!!null>` keeps its brackets to distinguish the custom
-#' tag from the built-in `!!null`. Handlers always match the resolved name.
+#' tag from the built-in `!!null`.
 #'
 #' A bare `!` requests the default type (string, sequence or mapping)
-#' and leaves no attribute. Built-in tags must match
-#' the node kind. For example, `!!int [1, 2]` is an error because `[1, 2]`
+#' and leaves no attribute. Built-in tags must match the node kind.
+#' For example, `!!int [1, 2]` is an error because `[1, 2]`
 #' is a sequence. Mappings with keys that are not all simple scalar strings
 #' are returned as a named list with a `yaml_keys` attribute.
 #'
@@ -56,8 +56,9 @@ NULL
 #'   stream.
 #' @param simplify When `FALSE`, keep YAML sequences as R lists instead of
 #'   simplifying to atomic vectors.
-#' @param handlers Named list of R functions with names corresponding to YAML
-#'   tags; matching handlers transform tagged values.
+#' @param handlers Named list of R functions that transform values with
+#'   matching custom tags. Use the resolved tag name. For example,
+#'   `list(gizmo = toupper)` transforms `!<gizmo> foo` into `"FOO"`.
 #' @return When `multi = FALSE`, returns a parsed R object for the first
 #'   document. When `multi = TRUE`, returns a list of parsed documents.
 #' @rdname parse_yaml

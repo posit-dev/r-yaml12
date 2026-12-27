@@ -18,8 +18,9 @@ stream.}
 \item{simplify}{When \code{FALSE}, keep YAML sequences as R lists instead of
 simplifying to atomic vectors.}
 
-\item{handlers}{Named list of R functions with names corresponding to YAML
-tags; matching handlers transform tagged values.}
+\item{handlers}{Named list of R functions that transform values with
+matching custom tags. Use the resolved tag name. For example,
+\code{list(gizmo = toupper)} transforms \verb{!<gizmo> foo} into \code{"FOO"}.}
 
 \item{path}{Scalar string path to a YAML file. Tilde prefixes (\code{~}) are
 expanded as by \code{\link[base:path.expand]{base::path.expand()}}.}
@@ -36,11 +37,11 @@ Custom YAML tags without a corresponding handler are preserved in a
 \code{yaml_tag} attribute. This usually holds the resolved name. When writing
 that name would change its meaning, the attribute uses verbatim syntax.
 For example, \verb{!<!!null>} keeps its brackets to distinguish the custom
-tag from the built-in \code{!!null}. Handlers always match the resolved name.
+tag from the built-in \code{!!null}.
 
 A bare \code{!} requests the default type (string, sequence or mapping)
-and leaves no attribute. Built-in tags must match
-the node kind. For example, \code{!!int [1, 2]} is an error because \verb{[1, 2]}
+and leaves no attribute. Built-in tags must match the node kind.
+For example, \code{!!int [1, 2]} is an error because \verb{[1, 2]}
 is a sequence. Mappings with keys that are not all simple scalar strings
 are returned as a named list with a \code{yaml_keys} attribute.
 }
