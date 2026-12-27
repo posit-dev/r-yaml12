@@ -14,6 +14,7 @@ pub(crate) type Fallible<T> = savvy::Result<T>;
 
 pub(crate) const R_STRING_MAX_BYTES: usize = i32::MAX as usize;
 const YAML_PREFIX: &str = "tag:yaml.org,2002:";
+const SCALAR_TAGS: &[&str] = &["str", "null", "bool", "int", "float"];
 
 fn api_other(msg: impl Into<String>) -> savvy::Error {
     savvy::Error::new(msg.into())
@@ -23,7 +24,7 @@ fn api_other(msg: impl Into<String>) -> savvy::Error {
 // Keep other tags in the same namespace (e.g. !!set) available to handlers.
 fn check_core_tag(name: &str, kind: &str) -> Fallible<bool> {
     let expected = match name {
-        "str" | "null" | "bool" | "int" | "float" => "scalar",
+        name if SCALAR_TAGS.contains(&name) => "scalar",
         "seq" => "sequence",
         "map" => "mapping",
         _ => return Ok(false),

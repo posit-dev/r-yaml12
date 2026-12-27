@@ -53,11 +53,10 @@ parse_yaml("true")
 
 ## Using handlers to transform tagged nodes while parsing
 
-`parse_yaml()` and `read_yaml()` accept `handlers`: a named list of
-functions whose names are YAML tag strings. Handlers run on any matching
-tagged node. For tagged scalars, the handler always receives a length-1
-string; for tagged sequences or mappings, it receives an R vector
-representing that node.
+`parse_yaml()` and `read_yaml()` accept a named list of functions in
+`handlers`. Each name is a resolved YAML tag. A scalar handler receives
+a single string. A handler for a tagged sequence or mapping receives
+the corresponding R vector or list.
 
 Here is an example of using a handler to evaluate `!expr` nodes.
 
@@ -119,6 +118,47 @@ str(parse_yaml(yaml_tagged_containers, handlers = handlers))
 
 Handlers make it easy to opt into powerful behaviors (like evaluating
 `!expr` nodes) while keeping the default parser strict and safe.
+
+### Keeping large integers exact
+
+An unquoted integer can lose digits when converted to an R double.
+To keep the original digits, register a handler for the full YAML tag
+name `tag:yaml.org,2002:int`. It works with or without an explicit
+`!!int` tag.
+
+```{r}
+integers <- list("tag:yaml.org,2002:int" = identity)
+ids <- "
+first: 9007199254740993
+second: !!int 170141183460469231731687303715884105727
+"
+str(parse_yaml(ids, handlers = integers))
+```
+
+For signed 64-bit decimal integers you can use `bit64::as.integer64`
+in place of `identity`. For larger decimal integers, one option is
+`bignum::biginteger`. Choose a handler that accepts the spellings in
+your data. It receives any sign, leading zeros and radix prefix, even
+for integers outside the signed 64-bit range. With an explicit tag,
+the handler also decides whether the text is valid.
+
+The same approach works for `float`, `bool`, `null`, and `str`. The
+handler runs once per matching scalar, including mapping keys. A
+sequence containing handled scalars becomes an R list.
+
+Duplicate keys are checked before handlers run. Normally `16` and
+`0x10` are the same integer key. With an integer handler, their
+different spellings let you keep both.
+
+```{r}
+keys <- "16: first\n0x10: second"
+names(parse_yaml(keys, handlers = integers))
+```
+
+The keys `16` and `!!int "16"` still count as duplicates because they
+have the same type and decoded text. If your handler converts two
+distinct keys to the same R value, both entries survive. Resolve
+duplicates before writing the result back to YAML.
 
 ### Post-process tags yourself
 

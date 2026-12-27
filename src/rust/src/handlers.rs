@@ -1,11 +1,12 @@
 use crate::r_ext;
-use crate::{Fallible, api_other};
+use crate::{Fallible, SCALAR_TAGS, YAML_PREFIX, api_other};
+use saphyr::Tag;
 use savvy::{FunctionSexp, ListSexp, NotAvailableValue, Sexp};
 use std::collections::HashMap;
 
-pub(crate) type HandlerRegistry<'a> = HashMap<&'a str, FunctionSexp>;
+pub(crate) type HandlerRegistry = HashMap<Tag, FunctionSexp>;
 
-pub(crate) fn from_robj(handlers: &Sexp) -> Fallible<HandlerRegistry<'_>> {
+pub(crate) fn from_robj(handlers: &Sexp) -> Fallible<HandlerRegistry> {
     if handlers.is_null() {
         return Ok(HashMap::new());
     }
@@ -28,7 +29,17 @@ pub(crate) fn from_robj(handlers: &Sexp) -> Fallible<HandlerRegistry<'_>> {
                 "Handler `{name}` must be a function (closure or primitive)"
             ))
         })?;
-        if registry.insert(name, handler).is_some() {
+        // Match the same normalized tags as the loader. A custom !<int>
+        // must stay distinct from the built-in !!int.
+        let (handle, suffix) = match name.strip_prefix(YAML_PREFIX) {
+            Some(kind) if SCALAR_TAGS.contains(&kind) => (YAML_PREFIX, kind),
+            _ => ("", name),
+        };
+        let tag = Tag {
+            handle: handle.into(),
+            suffix: suffix.into(),
+        };
+        if registry.insert(tag, handler).is_some() {
             return Err(api_other(format!(
                 "Duplicate handler `{name}`; handler names must be unique"
             )));

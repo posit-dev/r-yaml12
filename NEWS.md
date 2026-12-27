@@ -1,5 +1,11 @@
 # yaml12 (development version)
 
+* `parse_yaml()` and `read_yaml()` now accept handlers for the built-in
+  scalar types `int`, `float`, `bool`, `null`, and `str`. For example,
+  `handlers = list("tag:yaml.org,2002:int" = identity)` preserves all
+  digits of large integers as strings. For types with a handler, duplicate
+  keys are checked by tag and decoded text before the handler runs.
+
 * `parse_yaml()` and `read_yaml()` now error on duplicate mapping keys (#33).
   This includes equivalent string keys such as `key` and `"key"`.
   Previously, a repeated key could silently overwrite an earlier value.
@@ -23,7 +29,7 @@
   to preserve a custom tag on output. For example, `!<!!null>` stays
   distinct from the built-in `!!null`.
 
-* `parse_yaml()` and `read_yaml()` now consistently convert signed 64-bit
+* By default, `parse_yaml()` and `read_yaml()` now convert signed 64-bit
   integers outside R's non-missing integer range to doubles. Previously,
   `-2147483648` became `NA`, and large integers in sequences could overflow.
 

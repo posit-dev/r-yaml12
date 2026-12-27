@@ -18,19 +18,44 @@ NULL
 #' is a sequence. Mappings with keys that are not all simple scalar strings
 #' are returned as a named list with a `yaml_keys` attribute.
 #'
+#' @section Scalar handlers:
+#' To override how yaml12 reads a built-in scalar type, name a handler
+#' with the full tag name, e.g. `list("tag:yaml.org,2002:int" = identity)`.
+#' The five scalar types are `int`, `float`, `bool`, `null`, and `str`.
+#' Handlers apply to both keys and values, whether the tag is implicit
+#' or explicit. A `str` handler also sees ordinary mapping names.
+#'
+#' The handler receives a single string after YAML quoting and escapes
+#' have been decoded. For example, `+0016` and `!!int "+0016"` both pass
+#' `"+0016"` to the integer handler. An untagged `"16"` goes to the
+#' string handler if one is registered. For an explicit tag, the handler
+#' decides whether the text is valid, so even `!!int abc` passes `"abc"`
+#' to the integer handler.
+#' Sequences containing handled scalars are returned as lists.
+#'
 #' @section Duplicate mapping keys:
 #' `parse_yaml()` and `read_yaml()` throw an error if a key occurs more than
-#' once in the same mapping. Keys are compared after YAML type resolution
-#' and before R handlers run. For example, `key` and `"key"` are the same
-#' string key. Both `1` and `!!int "1"` are integer keys, distinct from the
-#' string key `"1"`.
+#' once in the same mapping. Keys are compared before R handlers run.
+#' By default, keys are compared by value. For example, `key` and `"key"`
+#' are the same string key. Both `1` and `!!int "1"` are integer keys,
+#' distinct from the string key `"1"`.
+#'
+#' For types with a handler, keys are compared by tag and decoded text.
+#' With an integer handler, `16` and `0x10` are distinct, while `16` and
+#' `!!int "16"` still count as duplicates. If a handler turns distinct keys
+#' into the same R key, both entries are kept. Resolve any duplicates
+#' before calling [format_yaml()] or [write_yaml()].
 #'
 #' When a key is itself a mapping, Saphyr compares its entries in order.
 #' It treats `{x: 1, y: 2}` and `{y: 2, x: 1}` as distinct keys.
 #'
 #' @section Large integers:
-#' Quote large identifiers to preserve all their digits. Saphyr compares
-#' integer keys exactly within the signed 64-bit range. After that check,
+#' To preserve all digits, quote large identifiers or use an integer
+#' handler. An integer handler receives decimal, hexadecimal (`0x`) and
+#' octal (`0o`) integers even outside the signed 64-bit range.
+#'
+#' By default, Saphyr compares integer keys exactly within the signed
+#' 64-bit range. After that check,
 #' yaml12 converts integers outside R's non-missing integer range to doubles.
 #' Two distinct keys with absolute values above `2^53` can therefore appear
 #' identical in `yaml_keys`.
@@ -56,14 +81,18 @@ NULL
 #'   stream.
 #' @param simplify When `FALSE`, keep YAML sequences as R lists instead of
 #'   simplifying to atomic vectors.
-#' @param handlers Named list of R functions that transform values with
-#'   matching custom tags. Use the resolved tag name. For example,
+#' @param handlers Named list of R functions for built-in scalar types or
+#'   custom tags. Use the resolved tag name. For example,
 #'   `list(gizmo = toupper)` transforms `!<gizmo> foo` into `"FOO"`.
 #' @return When `multi = FALSE`, returns a parsed R object for the first
 #'   document. When `multi = TRUE`, returns a list of parsed documents.
 #' @rdname parse_yaml
 #' @examples
 #' dput(parse_yaml("foo: [1, 2, 3]"))
+#'
+#' # Keep every digit of an unquoted identifier.
+#' handlers <- list("tag:yaml.org,2002:int" = identity)
+#' parse_yaml("id: 9007199254740993", handlers = handlers)
 #'
 #' # homogeneous sequences simplify by default.
 #' # YAML null maps to NA in otherwise homogeneous sequences.

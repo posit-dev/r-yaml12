@@ -113,6 +113,16 @@ parse_yaml(yaml, handlers = handlers)
 #> [1] 42
 ```
 
+Handlers also work with built-in scalar types. To keep all the digits of
+an unquoted integer, use the full YAML tag name and `identity`.
+
+``` r
+handlers <- list("tag:yaml.org,2002:int" = identity)
+parse_yaml("id: 9007199254740993", handlers = handlers)
+#> $id
+#> [1] "9007199254740993"
+```
+
 ### Non-string mapping keys
 
 YAML mappings can use keys that R cannot store directly as names (for
