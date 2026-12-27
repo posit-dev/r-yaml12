@@ -18,8 +18,9 @@ stream.}
 \item{simplify}{When \code{FALSE}, keep YAML sequences as R lists instead of
 simplifying to atomic vectors.}
 
-\item{handlers}{Named list of R functions with names corresponding to YAML
-tags; matching handlers transform tagged values.}
+\item{handlers}{Named list of R functions that transform values with
+matching custom tags. Use the resolved tag name. For example,
+\code{list(gizmo = toupper)} transforms \verb{!<gizmo> foo} into \code{"FOO"}.}
 
 \item{path}{Scalar string path to a YAML file. Tilde prefixes (\code{~}) are
 expanded as by \code{\link[base:path.expand]{base::path.expand()}}.}
@@ -32,18 +33,53 @@ document. When \code{multi = TRUE}, returns a list of parsed documents.
 \code{parse_yaml()} takes strings of YAML; \code{read_yaml()} reads from a file path.
 }
 \details{
-YAML tags without a corresponding \code{handler} are preserved in a \code{yaml_tag}
-attribute. Mappings with keys that are not all simple scalar strings are
-returned as a named list with a \code{yaml_keys} attribute.
+Custom YAML tags without a corresponding handler are preserved in a
+\code{yaml_tag} attribute. This usually holds the resolved name. When writing
+that name would change its meaning, the attribute uses verbatim syntax.
+For example, \verb{!<!!null>} keeps its brackets to distinguish the custom
+tag from the built-in \code{!!null}.
+
+A bare \code{!} requests the default type (string, sequence or mapping)
+and leaves no attribute. Built-in tags must match the node kind.
+For example, \code{!!int [1, 2]} is an error because \verb{[1, 2]}
+is a sequence. Mappings with keys that are not all simple scalar strings
+are returned as a named list with a \code{yaml_keys} attribute.
 }
 \section{Duplicate mapping keys}{
 
-YAML 1.2 requires mapping keys to be unique, but \code{parse_yaml()} and
-\code{read_yaml()} do not currently reject duplicates. When a key is repeated
-with the same spelling and quoting style, only its last value is retained.
-Keys written differently, such as \code{key} and \code{"key"}, may remain as separate
-entries even when they produce the same R name. A future release may warn or
-error for these cases, so this behavior should not be relied upon.
+\code{parse_yaml()} and \code{read_yaml()} throw an error if a key occurs more than
+once in the same mapping. Keys are compared after YAML type resolution
+and before R handlers run. For example, \code{key} and \code{"key"} are the same
+string key. Both \code{1} and \verb{!!int "1"} are integer keys, distinct from the
+string key \code{"1"}.
+
+When a key is itself a mapping, Saphyr compares its entries in order.
+It treats \verb{\{x: 1, y: 2\}} and \verb{\{y: 2, x: 1\}} as distinct keys.
+}
+
+\section{Large integers}{
+
+Quote large identifiers to preserve all their digits. Saphyr compares
+integer keys exactly within the signed 64-bit range. After that check,
+yaml12 converts integers outside R's non-missing integer range to doubles.
+Two distinct keys with absolute values above \code{2^53} can therefore appear
+identical in \code{yaml_keys}.
+
+Outside the signed 64-bit range, untagged decimal integers can round to
+the same double before Saphyr checks for duplicates. Untagged hexadecimal
+and octal integers outside this range remain strings. An explicit \code{!!int}
+tag on an out-of-range value causes an error.
+}
+
+\section{Nesting and alias limits}{
+
+Saphyr allows up to 256 block mappings and sequences to be open at once.
+Flow collections (\verb{[...]} and \code{{...}}) and sequences aligned with their
+parent mapping key do not count toward this limit.
+
+Expanding aliases can add at most 100,000 nodes across the parsed
+documents. An alias that would place a node deeper than 512 levels also
+causes an error. The root of each document is at level one.
 }
 
 \examples{

@@ -6,17 +6,48 @@ NULL
 #'
 #' `parse_yaml()` takes strings of YAML; `read_yaml()` reads from a file path.
 #'
-#' YAML tags without a corresponding `handler` are preserved in a `yaml_tag`
-#' attribute. Mappings with keys that are not all simple scalar strings are
-#' returned as a named list with a `yaml_keys` attribute.
+#' Custom YAML tags without a corresponding handler are preserved in a
+#' `yaml_tag` attribute. This usually holds the resolved name. When writing
+#' that name would change its meaning, the attribute uses verbatim syntax.
+#' For example, `!<!!null>` keeps its brackets to distinguish the custom
+#' tag from the built-in `!!null`.
+#'
+#' A bare `!` requests the default type (string, sequence or mapping)
+#' and leaves no attribute. Built-in tags must match the node kind.
+#' For example, `!!int [1, 2]` is an error because `[1, 2]`
+#' is a sequence. Mappings with keys that are not all simple scalar strings
+#' are returned as a named list with a `yaml_keys` attribute.
 #'
 #' @section Duplicate mapping keys:
-#' YAML 1.2 requires mapping keys to be unique, but `parse_yaml()` and
-#' `read_yaml()` do not currently reject duplicates. When a key is repeated
-#' with the same spelling and quoting style, only its last value is retained.
-#' Keys written differently, such as `key` and `"key"`, may remain as separate
-#' entries even when they produce the same R name. A future release may warn or
-#' error for these cases, so this behavior should not be relied upon.
+#' `parse_yaml()` and `read_yaml()` throw an error if a key occurs more than
+#' once in the same mapping. Keys are compared after YAML type resolution
+#' and before R handlers run. For example, `key` and `"key"` are the same
+#' string key. Both `1` and `!!int "1"` are integer keys, distinct from the
+#' string key `"1"`.
+#'
+#' When a key is itself a mapping, Saphyr compares its entries in order.
+#' It treats `{x: 1, y: 2}` and `{y: 2, x: 1}` as distinct keys.
+#'
+#' @section Large integers:
+#' Quote large identifiers to preserve all their digits. Saphyr compares
+#' integer keys exactly within the signed 64-bit range. After that check,
+#' yaml12 converts integers outside R's non-missing integer range to doubles.
+#' Two distinct keys with absolute values above `2^53` can therefore appear
+#' identical in `yaml_keys`.
+#'
+#' Outside the signed 64-bit range, untagged decimal integers can round to
+#' the same double before Saphyr checks for duplicates. Untagged hexadecimal
+#' and octal integers outside this range remain strings. An explicit `!!int`
+#' tag on an out-of-range value causes an error.
+#'
+#' @section Nesting and alias limits:
+#' Saphyr allows up to 256 block mappings and sequences to be open at once.
+#' Flow collections (`[...]` and `{...}`) and sequences aligned with their
+#' parent mapping key do not count toward this limit.
+#'
+#' Expanding aliases can add at most 100,000 nodes across the parsed
+#' documents. An alias that would place a node deeper than 512 levels also
+#' causes an error. The root of each document is at level one.
 #'
 #' @param text Character vector; elements are concatenated with `"\n"`.
 #' @param path Scalar string path to a YAML file. Tilde prefixes (`~`) are
@@ -25,8 +56,9 @@ NULL
 #'   stream.
 #' @param simplify When `FALSE`, keep YAML sequences as R lists instead of
 #'   simplifying to atomic vectors.
-#' @param handlers Named list of R functions with names corresponding to YAML
-#'   tags; matching handlers transform tagged values.
+#' @param handlers Named list of R functions that transform values with
+#'   matching custom tags. Use the resolved tag name. For example,
+#'   `list(gizmo = toupper)` transforms `!<gizmo> foo` into `"FOO"`.
 #' @return When `multi = FALSE`, returns a parsed R object for the first
 #'   document. When `multi = TRUE`, returns a list of parsed documents.
 #' @rdname parse_yaml
@@ -74,7 +106,20 @@ dbg_yaml <- function(text) {
 #' `format_yaml()` returns YAML as a character string. `write_yaml()` writes a
 #' YAML stream to a file or stdout and starts every document with a document
 #' start (`---`) marker. Both functions honor a `yaml_tag` attribute on values
-#' (see examples).
+#' (see examples). Built-in tags must match the node kind. For example,
+#' `!!seq` requires a sequence.
+#'
+#' Mapping keys must be unique. Both functions check the keys supplied in
+#' the `yaml_keys` attribute, or the list names when that attribute is absent.
+#' Keys in `yaml_keys` must be distinct both before and after resolving
+#' tags. Numeric `-0` and `0` are equal even when both have `yaml_tag = "!!str"`.
+#' Use the strings `"-0.0"` and `"0.0"` to keep the two spellings distinct.
+#' As in [parse_yaml()], the order of entries matters when a key is itself
+#' a mapping.
+#'
+#' Tagged scalar keys must resolve to valid YAML values. For example, use the
+#' integer `1L` with `yaml_tag = "!!int"` since the double `1` would be
+#' written as `1.0`.
 #'
 #' Long single-line strings and multiline strings containing unindented,
 #' single-line paragraphs separated by exactly one blank line are

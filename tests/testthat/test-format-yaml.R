@@ -521,6 +521,14 @@ test_that("format_yaml explicitly indents literal blocks with leading whitespace
 
 test_that("format_yaml retains conservative multiline fallbacks", {
   quoted <- list(
+    literal_bom = c(
+      value = "a\ufeffb\nc",
+      expected = "body: \"a\ufeffb\\nc\""
+    ),
+    folded_bom = c(
+      value = "one\ufeff two three four",
+      expected = "body: \"one\ufeff two three four\""
+    ),
     trailing_newlines = c(
       value = "alpha\nbeta\n\n",
       expected = "body: \"alpha\\nbeta\\n\\n\""
@@ -1305,7 +1313,20 @@ test_that("format_yaml fuzzes exact string round-trips", {
   }
 })
 
-test_that("format_yaml errors on duplicate names", {
+test_that("format_yaml errors on duplicate mapping keys", {
+  dup_keys <- structure(list("a", "b"), yaml_keys = list(1L, 1L))
+  expect_error(format_yaml(dup_keys), "Duplicate mapping key")
+
+  tagged <- structure("x", yaml_tag = "!!str")
+  attr(dup_keys, "yaml_keys") <- list("x", tagged)
+  expect_error(format_yaml(dup_keys), "Duplicate mapping key")
+
+  attr(dup_keys, "yaml_keys") <- list(tagged, "y")
+  expect_identical(format_yaml(dup_keys), "!!str x: a\ny: b")
+
+  attr(dup_keys, "yaml_keys") <- list("12", structure("12", yaml_tag = "!"))
+  expect_error(format_yaml(dup_keys), "Duplicate mapping key")
+
   expect_error(
     format_yaml(list(a = 1, a = 2)),
     "Duplicate mapping key `a`"
@@ -1326,6 +1347,29 @@ test_that("format_yaml errors on duplicate names", {
     "Duplicate mapping key `(empty string)`",
     fixed = TRUE
   )
+})
+
+test_that("format_yaml rejects invalid scalar tags on mapping keys", {
+  bad_key <- structure(1, yaml_tag = "!!int")
+  value <- structure(list("a"), yaml_keys = list(bad_key))
+  expect_error(format_yaml(value), "invalid YAML scalar")
+  value <- structure(list("a", "b"), yaml_keys = list(bad_key, bad_key))
+  expect_error(format_yaml(value), "invalid YAML scalar")
+})
+
+test_that("format_yaml checks that core tags match the node kind", {
+  key <- structure(1:2, yaml_tag = "!!int")
+  value <- structure(list("v"), yaml_keys = list(key))
+  expect_error(format_yaml(value), "!!int.*sequence")
+  expect_error(
+    format_yaml(structure(list(x = 1L), yaml_tag = "!<tag:yaml.org,2002:seq>")),
+    "!!seq.*mapping"
+  )
+  for (tag in c("!!%69nt", "!<tag:yaml.org,2002:%69nt>")) {
+    expect_error(format_yaml(structure(1:2, yaml_tag = tag)), "!!int.*sequence")
+  }
+  valid <- structure(1:2, yaml_tag = "!!%73eq")
+  expect_identical(parse_yaml(format_yaml(valid)), 1:2)
 })
 
 test_that("format_yaml round-trips mixed NA and empty names", {
@@ -1531,11 +1575,10 @@ test_that("format_yaml errors clearly on invalid yaml_tag", {
   )
 })
 
-test_that("format_yaml round-trips bare local tag handle", {
+test_that("a bare ! requests a string when read back", {
   tagged <- structure(1, yaml_tag = "!")
   encoded <- format_yaml(tagged)
   expect_identical(encoded, "! 1.0")
 
-  reparsed <- parse_yaml(encoded)
-  expect_identical(reparsed, structure("1.0", yaml_tag = "!"))
+  expect_identical(parse_yaml(encoded), "1.0")
 })

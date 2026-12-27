@@ -13,7 +13,7 @@
 use core::fmt::{self, Write as _};
 use std::borrow::Cow;
 
-use saphyr::{EmitError, Mapping, Scalar, Tag, Yaml};
+use saphyr::{EmitError, Mapping, Scalar, Yaml};
 
 const INDENT: &str = "  ";
 
@@ -179,7 +179,10 @@ impl<'a> YamlEmitter<'a> {
     ///
     /// Each document is preceded by a document start marker (`---`) and
     /// followed by a newline.
-    pub fn dump_docs(&mut self, docs: &[Yaml]) -> EmitResult {
+    pub fn dump_docs<'b, 'input: 'b>(
+        &mut self,
+        docs: impl IntoIterator<Item = &'b Yaml<'input>>,
+    ) -> EmitResult {
         for doc in docs {
             self.dump(doc)?;
             self.writer.write_str("\n")?;
@@ -431,11 +434,11 @@ impl<'a> YamlEmitter<'a> {
     }
 }
 
-/// Copied from saphyr's crate-private `char_traits::is_valid_literal_block_scalar`.
+/// Blocks also allow tabs and newlines. A byte order mark requires quotes.
 fn is_valid_literal_block_scalar(string: &str) -> bool {
-    string.chars().all(|character: char| {
-        matches!(character, '\t' | '\n' | '\x20'..='\x7e' | '\u{0085}' | '\u{00a0}'..='\u{d7fff}')
-    })
+    string
+        .chars()
+        .all(|c| matches!(c, '\t' | '\n') || is_plain_safe_char(c))
 }
 
 fn first_content_byte(string: &str) -> Option<u8> {
@@ -673,14 +676,6 @@ fn rendered_string_length(string: &str) -> usize {
         }
 }
 
-fn rendered_tag_length(tag: &Tag) -> usize {
-    if tag.handle == "!" {
-        1 + tag.suffix.chars().count()
-    } else {
-        tag.handle.chars().count() + 1 + tag.suffix.chars().count()
-    }
-}
-
 /// Return the length of an implicit key's emitted representation, or `None`
 /// when the key requires explicit mapping syntax regardless of length.
 fn implicit_key_length(key: &Yaml<'_>) -> Option<usize> {
@@ -696,9 +691,8 @@ fn implicit_key_length(key: &Yaml<'_>) -> Option<usize> {
         }
         Yaml::Value(Scalar::Null) => Some(1),
         Yaml::Tagged(tag, node) => implicit_key_length(node).map(|length| {
-            rendered_tag_length(tag)
-                .saturating_add(1)
-                .saturating_add(length)
+            // The emitter gets tags with a single `!` handle and adds a space.
+            length + tag.suffix.chars().count() + 2
         }),
         Yaml::Mapping(_) | Yaml::Sequence(_) => None,
         Yaml::Representation(_, _, _) | Yaml::Alias(_) | Yaml::BadValue => {
@@ -716,7 +710,7 @@ fn requires_explicit_key(key: &Yaml<'_>) -> bool {
 
 #[cfg(test)]
 mod test {
-    use super::{folded_lines, YamlEmitter};
+    use super::{YamlEmitter, folded_lines};
     use saphyr::{LoadableYamlNode, Scalar, Yaml};
 
     fn emit_wrapped(doc: &Yaml) -> String {

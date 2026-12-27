@@ -1,14 +1,14 @@
 use crate::emitter::YamlEmitter;
 use crate::r_ext;
-use crate::{api_other, Fallible};
+use crate::yaml_to_r::load_yaml_documents;
+use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml};
+use saphyr_parser::{Event, Parser};
 use savvy::{
     IntegerSexp, ListSexp, LogicalSexp, NotAvailableValue, RealSexp, Sexp, StringSexp, TypedSexp,
 };
 use savvy_ffi as ffi;
-use std::{borrow::Cow, fs, io::Write, os::raw::c_char};
-
-const PRINTF_NO_FMT_CSTRING: &[c_char] = &[37, 115, 0]; // "%s\0"
+use std::{borrow::Cow, collections::HashSet, fs, io::Write, os::raw::c_char};
 
 pub(crate) fn yaml_body(yaml: &str, multi: bool) -> &str {
     if multi || !yaml.starts_with("---\n") {
@@ -55,10 +55,7 @@ fn write_to_r_stdout(mut content: String) -> Fallible<()> {
     content.push('\0');
     unsafe {
         savvy::unwind_protect(|| {
-            ffi::Rprintf(
-                PRINTF_NO_FMT_CSTRING.as_ptr(),
-                content.as_ptr() as *const c_char,
-            );
+            ffi::Rprintf(c"%s".as_ptr(), content.as_ptr() as *const c_char);
             ffi::R_NilValue
         })?;
     }
@@ -175,24 +172,66 @@ fn character_to_yaml(robj: StringSexp) -> Fallible<Yaml<'static>> {
     Ok(Yaml::Sequence(values))
 }
 
+fn has_tag(node: &Yaml) -> bool {
+    match node {
+        Yaml::Tagged(..) => true,
+        Yaml::Sequence(items) => items.iter().any(has_tag),
+        Yaml::Mapping(map) => map.iter().any(|(k, v)| has_tag(k) || has_tag(v)),
+        _ => false,
+    }
+}
+
+fn duplicate_key(index: usize) -> savvy::Error {
+    api_other(format!(
+        "Duplicate mapping key at `yaml_keys` position {}",
+        index + 1
+    ))
+}
+
+// Explicit tags must survive emission, but can change key identity on input.
+// Resolve just the keys with the same loader as parse_yaml(), e.g. !!str x and x.
+fn check_tagged_keys(mapping: &Mapping) -> Fallible<()> {
+    if !mapping.keys().any(has_tag) {
+        return Ok(());
+    }
+    let mut text = String::new();
+    YamlEmitter::new(&mut text)
+        .dump_docs(mapping.keys())
+        .map_err(|err| api_other(err.to_string()))?;
+    let keys = load_yaml_documents(Parser::new_from_str(&text), true)?;
+    let mut seen = HashSet::with_capacity(keys.len());
+    for (i, key) in keys.into_iter().enumerate() {
+        if !seen.insert(key) {
+            return Err(duplicate_key(i));
+        }
+    }
+    Ok(())
+}
+
 fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
     if let Some(keys_attr) = r_ext::get_attrib_sym(robj, r_ext::sym_yaml_keys()) {
-        if !keys_attr.is_null() {
-            let keys = ListSexp::try_from(keys_attr)
-                .map_err(|_| api_other("`yaml_keys` attribute must be a list"))?;
-            if keys.len() != list.len() {
-                return Err(api_other(
-                    "`yaml_keys` attribute must have the same length as the list",
-                ));
-            }
-            let mut mapping = Mapping::with_capacity(list.len());
-            for i in 0..list.len() {
-                let value = unsafe { list.get_by_index_unchecked(i) };
-                let key = unsafe { keys.get_by_index_unchecked(i) };
-                mapping.insert(robj_to_yaml(&key)?, robj_to_yaml(&value)?);
-            }
-            return Ok(Yaml::Mapping(mapping));
+        let keys = ListSexp::try_from(keys_attr)
+            .map_err(|_| api_other("`yaml_keys` attribute must be a list"))?;
+        if keys.len() != list.len() {
+            return Err(api_other(
+                "`yaml_keys` attribute must have the same length as the list",
+            ));
         }
+        let mut mapping = Mapping::with_capacity(list.len());
+        for i in 0..list.len() {
+            let value = unsafe { list.get_by_index_unchecked(i) };
+            let key = unsafe { keys.get_by_index_unchecked(i) };
+            if mapping
+                .insert(robj_to_yaml(&key)?, robj_to_yaml(&value)?)
+                .is_some()
+            {
+                // An invalid tagged scalar takes precedence over a repeated key.
+                check_tagged_keys(&mapping)?;
+                return Err(duplicate_key(i));
+            }
+        }
+        check_tagged_keys(&mapping)?;
+        return Ok(Yaml::Mapping(mapping));
     }
 
     match r_ext::names(robj)? {
@@ -233,76 +272,53 @@ fn list_to_yaml(robj: &Sexp, list: ListSexp) -> Fallible<Yaml<'static>> {
 }
 
 fn apply_tag_if_present(robj: &Sexp, node: Yaml<'static>) -> Fallible<Yaml<'static>> {
-    if let Some(tag) = extract_yaml_tag(robj)? {
-        // saphyr represents a bare `!` tag as handle="" / suffix="!" when parsing,
-        // but the emitter cannot round-trip that shape. Normalize to handle="!" /
-        // suffix="" so the output is a single `!` tag that still round-trips.
-        let tag = if tag.handle.is_empty() && tag.suffix.as_str() == "!" {
-            Tag {
-                handle: "!".to_string(),
-                suffix: String::new(),
-            }
-        } else {
-            tag
-        };
-        Ok(Yaml::Tagged(Cow::Owned(tag), Box::new(node)))
-    } else {
-        Ok(node)
-    }
-}
-
-fn extract_yaml_tag(robj: &Sexp) -> Fallible<Option<Tag>> {
-    let attr = match r_ext::get_attrib_sym(robj, r_ext::sym_yaml_tag()) {
-        Some(value) => value,
-        None => return Ok(None),
+    let Some(attr) = r_ext::get_attrib_sym(robj, r_ext::sym_yaml_tag()) else {
+        return Ok(node);
     };
-    let tag_str = r_ext::as_string_scalar(&attr)?.ok_or_else(|| {
+    let tag = r_ext::as_string_scalar(&attr)?.ok_or_else(|| {
         api_other(
             "Invalid `yaml_tag` attribute: expected a single, non-missing string. Must not be NA",
         )
     })?;
-    let tag_str = tag_str.trim();
-    if tag_str.is_empty() {
-        return Ok(None);
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return Ok(node);
     }
 
-    let invalid_tag_error = || api_other(format!("Invalid YAML tag `{tag_str}`"));
+    if matches!(tag, "!!" | YAML_PREFIX) {
+        return Err(api_other(format!("Invalid YAML tag `{tag}`")));
+    }
 
-    let tag = if tag_str == "!" {
-        Tag {
-            handle: String::new(),
-            suffix: "!".to_string(),
-        }
-    } else if let Some(rest) = tag_str
-        .strip_prefix("!!")
-        .or_else(|| tag_str.strip_prefix("tag:yaml.org,2002:"))
-    {
-        if rest.is_empty() {
-            return Err(invalid_tag_error());
-        }
-        let mut suffix = String::with_capacity(rest.len() + 1);
-        suffix.push('!');
-        suffix.push_str(rest);
-        Tag {
-            handle: "!".to_string(),
-            suffix,
-        }
-    } else if let Some(rest) = tag_str.strip_prefix('!') {
-        if rest.is_empty() {
-            return Err(invalid_tag_error());
-        }
-        Tag {
-            handle: "!".to_string(),
-            suffix: rest.to_string(),
-        }
+    // Tag's Display implementation writes the initial `!`.
+    let suffix = if let Some(name) = tag.strip_prefix('!') {
+        name.to_string()
+    } else if let Some(name) = tag.strip_prefix(YAML_PREFIX) {
+        format!("!{name}")
     } else {
-        Tag {
-            handle: "!".to_string(),
-            suffix: format!("<{tag_str}>"),
-        }
+        format!("<{tag}>")
     };
-
-    Ok(Some(tag))
+    let tag = Tag {
+        handle: "!".to_string(),
+        suffix,
+    };
+    let kind = match node {
+        Yaml::Sequence(_) => "sequence",
+        Yaml::Mapping(_) => "mapping",
+        _ => "scalar",
+    };
+    if let Some(name) = tag.suffix.strip_prefix('!').filter(|s| !s.contains('%')) {
+        crate::check_core_tag(name, kind)?;
+    } else if tag.suffix.starts_with(['!', '<']) {
+        // Let Saphyr resolve verbatim and escaped tags. A tag alone is
+        // an empty scalar, so check its resolved name against the real node.
+        for item in Parser::new_from_str(&tag.to_string()) {
+            let (event, _) = item.map_err(|err| api_other(format!("Invalid YAML tag: {err}")))?;
+            if let Event::Scalar(_, _, _, mut parsed) = event {
+                crate::yaml_to_r::normalize_tag(&mut parsed, kind)?;
+            }
+        }
+    }
+    Ok(Yaml::Tagged(Cow::Owned(tag), Box::new(node)))
 }
 
 pub(crate) fn format_yaml_impl(

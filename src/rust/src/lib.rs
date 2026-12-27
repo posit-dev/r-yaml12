@@ -2,21 +2,38 @@ mod emitter;
 mod handlers;
 mod r_ext;
 mod r_to_yaml;
-mod warning;
 mod yaml_to_r;
 
 use crate::r_ext::null;
 use crate::r_to_yaml::yaml_body;
 use saphyr::{LoadableYamlNode, Yaml};
-use savvy::{savvy, savvy_init, NotAvailableValue, NumericScalar, Sexp, StringSexp};
+use savvy::{NumericScalar, Sexp, StringSexp, savvy, savvy_init};
 use savvy_ffi::DllInfo;
 
 pub(crate) type Fallible<T> = savvy::Result<T>;
 
 pub(crate) const R_STRING_MAX_BYTES: usize = i32::MAX as usize;
+const YAML_PREFIX: &str = "tag:yaml.org,2002:";
 
 fn api_other(msg: impl Into<String>) -> savvy::Error {
     savvy::Error::new(msg.into())
+}
+
+// Saphyr drops core tags on collections without checking the node kind.
+// Keep other tags in the same namespace (e.g. !!set) available to handlers.
+fn check_core_tag(name: &str, kind: &str) -> Fallible<bool> {
+    let expected = match name {
+        "str" | "null" | "bool" | "int" | "float" => "scalar",
+        "seq" => "sequence",
+        "map" => "mapping",
+        _ => return Ok(false),
+    };
+    if kind != expected {
+        return Err(api_other(format!(
+            "YAML tag !!{name} cannot be applied to a {kind}"
+        )));
+    }
+    Ok(true)
 }
 
 #[savvy_init]
@@ -74,37 +91,10 @@ fn dbg_yaml_native(text: StringSexp) -> savvy::Result<Sexp> {
         return Ok(null());
     }
 
-    let mut joined = String::new();
-    for idx in 0..text.len() {
-        let part = r_ext::string_elt(&text, idx)?;
-        if part.is_na() {
-            Err(api_other("`text` must not contain NA strings"))?;
-        }
-        if idx > 0 {
-            joined.push('\n');
-        }
-        joined.push_str(part);
-    }
-
-    let docs = Yaml::load_from_str(&joined)
+    let docs = Yaml::load_from_iter(yaml_to_r::joined_lines_iter(&text)?)
         .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
     savvy::io::r_print(&format!("{:#?}", docs), true);
     Ok(null())
-}
-
-fn path_arg(path: &StringSexp, name: &str) -> savvy::Result<String> {
-    if path.len() != 1 {
-        return Err(api_other(format!(
-            "`{name}` must be a single, non-missing string"
-        )));
-    }
-    let path = r_ext::string_elt(path, 0)?;
-    if path.is_na() {
-        return Err(api_other(format!(
-            "`{name}` must be a single, non-missing string"
-        )));
-    }
-    Ok(path.to_string())
 }
 
 fn optional_path_arg(path: Sexp) -> savvy::Result<Option<String>> {
@@ -114,7 +104,7 @@ fn optional_path_arg(path: Sexp) -> savvy::Result<Option<String>> {
 
     let path = StringSexp::try_from(path)
         .map_err(|_| api_other("`path` must be NULL or a single, non-missing string"))?;
-    path_arg(&path, "path").map(Some)
+    r_ext::path_arg(path).map(Some)
 }
 
 #[savvy]
@@ -124,7 +114,7 @@ fn read_yaml_native(
     simplify: bool,
     handlers: Sexp,
 ) -> savvy::Result<Sexp> {
-    let path = path_arg(&path, "path")?;
+    let path = r_ext::path_arg(path)?;
     yaml_to_r::read_yaml_impl(&path, multi, simplify, handlers)
 }
 

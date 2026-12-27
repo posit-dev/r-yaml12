@@ -76,6 +76,50 @@ bar: baz
   expect_error(parse_yaml(c("foo: 1", NA_character_)), "must not contain NA")
 })
 
+test_that("parse_yaml rejects duplicate mapping keys", {
+  expect_error(parse_yaml("key: first\nkey: last"), "duplicated key in mapping")
+  expect_error(
+    parse_yaml(c("key: first", '"key": last')),
+    "duplicated key in mapping"
+  )
+  expect_error(
+    parse_yaml("16: first\n!!int 0x10: last"),
+    "duplicated key in mapping"
+  )
+  expect_error(
+    parse_yaml('1: first\n!!int "1": last'),
+    "duplicated key in mapping"
+  )
+  expect_error(
+    parse_yaml("%TAG !y! tag:yaml.org,2002\n---\n!y!:int 1: first\n1: last"),
+    "duplicated key in mapping"
+  )
+  expect_error(
+    parse_yaml('"12": first\n! 12: last\n---\n[', multi = TRUE),
+    "duplicated key in mapping"
+  )
+  expect_identical(parse_yaml("! 12: value"), list(`12` = "value"))
+  expect_identical(
+    attr(parse_yaml('!!int "1": number\n"1": string'), "yaml_keys"),
+    list(1L, "1")
+  )
+  expect_identical(
+    attr(parse_yaml('1: number\n"1": string'), "yaml_keys"),
+    list(1L, "1")
+  )
+})
+
+test_that("read_yaml checks for duplicates within each requested document", {
+  path <- withr::local_tempfile()
+  # The duplicate in the second document takes precedence over later errors.
+  writeLines(
+    c("key: first", "---", "key: second", "key: third", "---", "["),
+    path
+  )
+  expect_identical(read_yaml(path), list(key = "first"))
+  expect_error(read_yaml(path, multi = TRUE), "duplicated key in mapping")
+})
+
 test_that("parse_yaml keeps sequences as lists when simplify = FALSE", {
   yaml <- "
 - true
@@ -150,6 +194,16 @@ not: [valid
   expect_error(parse_yaml(yaml, multi = TRUE), "YAML parse error")
 })
 
+test_that("parse_yaml reports loader errors instead of returning a partial stream", {
+  # Expanding 200 copies of a 500-element sequence exceeds the 100,000-node limit.
+  row <- paste0("- &row [", paste(1:500, collapse = ", "), "]")
+  stream <- c("--- first", "---", row, rep("- *row", 200))
+  expect_error(
+    parse_yaml(stream, multi = TRUE),
+    "YAML parse error: .*alias expansion"
+  )
+})
+
 test_that("parse_yaml errors on NA strings regardless of position or length", {
   expect_snapshot(error = TRUE, parse_yaml(NA_character_))
   expect_snapshot(error = TRUE, parse_yaml(c(NA_character_, "foo: 1")))
@@ -212,6 +266,12 @@ test_that("parse_yaml simplifies mixed numeric sequences", {
 
   unsimplified <- parse_yaml(yaml, simplify = FALSE)
   expect_identical(unsimplified, list(1L, 2.5, 16L, Inf, NULL))
+})
+
+test_that("parse_yaml uses doubles for integers outside R's non-missing range", {
+  expect_identical(parse_yaml("-2147483648"), -2147483648)
+  expect_identical(parse_yaml("[1, 2147483648, null]"), c(1, 2147483648, NA))
+  expect_identical(parse_yaml("[x, -2147483648]"), list("x", -2147483648))
 })
 
 test_that("parse_yaml simplifies signed infinities", {
@@ -335,6 +395,20 @@ test_that("parse_yaml applies handlers to tagged nodes", {
   )
 })
 
+test_that("parse_yaml matches handlers by resolved tag name", {
+  expect_identical(
+    parse_yaml("!<gizmo> foo", handlers = list(gizmo = toupper)),
+    "FOO"
+  )
+  expect_identical(
+    parse_yaml(
+      c("items: !!set {a, b}", "more: !<tag:yaml.org,2002:set> {c, d}"),
+      handlers = list("tag:yaml.org,2002:set" = names)
+    ),
+    list(items = c("a", "b"), more = c("c", "d"))
+  )
+})
+
 test_that("parse_yaml applies handlers to tagged mapping keys", {
   handlers <- list(
     "!upper" = function(x) toupper(x)
@@ -429,23 +503,9 @@ test_that("parse_yaml handler errors propagate", {
   )
 })
 
-test_that("parse_yaml handles large handler sets (hash map backend)", {
-  tags <- sprintf("!h%d", seq_len(10))
-  called <- new.env(parent = emptyenv())
-  handlers <- stats::setNames(
-    lapply(tags, function(tag) {
-      force(tag)
-      function(x) {
-        called[[tag]] <<- x
-        paste0(tag, ":", x)
-      }
-    }),
-    tags
-  )
-
-  result <- parse_yaml("value: !h9 bar", handlers = handlers)
-  expect_identical(result, list(value = "!h9:bar"))
-  expect_identical(as.list(called, all.names = TRUE), list("!h9" = "bar"))
+test_that("parse_yaml only calls the matching handler", {
+  handlers <- list("!other" = stop, "!upper" = toupper)
+  expect_identical(parse_yaml("!upper bar", handlers = handlers), "BAR")
 })
 
 test_that("parse_yaml errors on duplicate handler names", {
@@ -510,7 +570,7 @@ test_that("parse_yaml resolves all canonical null tag spellings", {
   }
 
   informative_cases <- list(
-    "!<!!null> ~" = "!!null",
+    "!<!!null> ~" = "!<!!null>",
     "!<!null> ~" = "!null",
     "!null ~" = "!null"
   )
@@ -526,6 +586,13 @@ test_that("parse_yaml resolves all canonical null tag spellings", {
 test_that("parse_yaml errors clearly on invalid canonical tags", {
   expect_snapshot(error = TRUE, parse_yaml("!!int foo"))
   expect_snapshot(error = TRUE, parse_yaml("!!null foo"))
+  expect_error(parse_yaml("!!int foo: a\nb: c"), "invalid YAML scalar")
+  expect_error(
+    parse_yaml("!!bool wrong: a\n!!int okay: b"),
+    "invalid YAML scalar"
+  )
+  expect_error(parse_yaml("!!int [1,2]: a\n[1,2]: b"), "!!int.*sequence")
+  expect_error(parse_yaml("!<tag:yaml.org,2002:seq> {x: 1}"), "!!seq.*mapping")
 })
 
 test_that("parse_yaml preserves unknown core tags", {
@@ -599,15 +666,6 @@ test_that("parse_yaml mapping key tags respect simplify flag", {
 
   expect_identical(parse_yaml(yaml, simplify = TRUE), expected)
   expect_identical(parse_yaml(yaml, simplify = FALSE), expected)
-
-  expect_snapshot(str(parse_yaml(
-    "!<tag:yaml.org,2002:str> foo: 1\n",
-    simplify = TRUE
-  )))
-  expect_snapshot(str(parse_yaml(
-    "!<tag:yaml.org,2002:str> foo: 1\n",
-    simplify = FALSE
-  )))
 })
 
 test_that("parse_yaml omits yaml_keys for core string tagged mapping keys", {
@@ -640,9 +698,6 @@ test_that("parse_yaml preserves non-core tags on mapping keys via yaml_keys", {
   encoded <- format_yaml(unsimplified)
   roundtrip <- parse_yaml(encoded, simplify = FALSE)
   expect_identical(roundtrip, expected)
-
-  expect_snapshot(str(parse_yaml("!custom foo: 1\n", simplify = TRUE)))
-  expect_snapshot(str(parse_yaml("!custom foo: 1\n", simplify = FALSE)))
 })
 
 test_that("parse_yaml round-trips verbatim tags on mapping keys", {
@@ -655,6 +710,16 @@ test_that("parse_yaml round-trips verbatim tags on mapping keys", {
 
   expect_identical(parsed, expected)
   expect_identical(parse_yaml(format_yaml(parsed), simplify = FALSE), parsed)
+})
+
+test_that("custom tag names are not interpreted twice on output", {
+  keys <- parse_yaml("!<!!null> ~: a\nnull: b")
+  expect_identical(parse_yaml(format_yaml(keys)), keys)
+
+  tagged <- parse_yaml("!!%2569nt 1")
+  expect_identical(parse_yaml(format_yaml(tagged)), tagged)
+  handlers <- list("tag:yaml.org,2002:%69nt" = identity)
+  expect_identical(parse_yaml(format_yaml(tagged), handlers = handlers), "1")
 })
 
 test_that("parse_yaml does not set yaml_keys when all mapping keys are strings", {

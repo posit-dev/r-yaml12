@@ -34,8 +34,7 @@
 - CRAN-style package builds are offline when `vendor.tar.xz` exists and
   `NOT_CRAN` is unset. Offline failures often mean stale vendor contents,
   missing crates, or a lockfile/vendor mismatch.
-- `saphyr` uses `t-kalinowski/saphyr` branch `r-patched`; keep
-  `vendor-config.toml` aligned.
+- Keep `saphyr` and `saphyr-parser` on the same crates.io release.
 - Rust: prefer borrowed `&str` slices from the input buffer, allocate `String`
   only when needed, and inline format expressions like `"{foo}"`.
 

@@ -1,4 +1,4 @@
-use crate::{api_other, Fallible};
+use crate::{Fallible, api_other};
 use savvy::{FunctionSexp, NotAvailableValue, OwnedListSexp, Sexp, StringSexp};
 use savvy_ffi as ffi;
 use std::marker::PhantomData;
@@ -14,7 +14,8 @@ static mut YAML_KEYS_SYMBOL: ffi::SEXP = ptr::null_mut();
 static mut YAML_TAG_SYMBOL: ffi::SEXP = ptr::null_mut();
 
 #[allow(improper_ctypes)]
-extern "C" {
+unsafe extern "C" {
+    static mut R_BaseEnv: ffi::SEXP;
     fn yaml12_charsxp_encoding(x: ffi::SEXP) -> i32;
     fn yaml12_has_attributes(x: ffi::SEXP) -> i32;
     fn yaml12_translate_char_utf8(
@@ -82,17 +83,12 @@ impl Drop for PreservedSexp {
     }
 }
 
-fn install_symbol(name: &'static [u8]) -> ffi::SEXP {
-    debug_assert_eq!(name.last(), Some(&0));
-    unsafe { ffi::Rf_install(name.as_ptr() as *const c_char) }
-}
-
 pub(crate) fn init_symbols() -> Fallible<()> {
     unsafe {
         // `Rf_install()` allocates when the symbol is not already interned.
         savvy::unwind_protect(|| {
-            YAML_KEYS_SYMBOL = install_symbol(b"yaml_keys\0");
-            YAML_TAG_SYMBOL = install_symbol(b"yaml_tag\0");
+            YAML_KEYS_SYMBOL = ffi::Rf_install(c"yaml_keys".as_ptr());
+            YAML_TAG_SYMBOL = ffi::Rf_install(c"yaml_tag".as_ptr());
             ffi::R_NilValue
         })?;
     }
@@ -282,6 +278,23 @@ fn string_parts(value: &str) -> Fallible<(*const c_char, i32, i32)> {
 
 pub(crate) fn call1(handler: &FunctionSexp, arg: Sexp) -> Fallible<Sexp> {
     unsafe { check_unwind(yaml12_call1(handler.inner(), arg.0)).map(Sexp) }
+}
+
+pub(crate) fn path_arg(path: StringSexp) -> Fallible<String> {
+    let path = Sexp::from(path);
+    let invalid = || api_other("`path` must be a single, non-missing string");
+    let text = as_string_scalar(&path)?.ok_or_else(invalid)?;
+    if !text.starts_with('~') {
+        return Ok(text.to_owned());
+    }
+
+    // Let R expand the original string with its encoding and platform-specific rules.
+    let base = savvy::EnvironmentSexp(unsafe { R_BaseEnv });
+    let expand = FunctionSexp::try_from(base.get("path.expand")?.unwrap())?;
+    let expanded = PreservedSexp::new(call1(&expand, path)?);
+    Ok(as_string_scalar(&expanded.value())?
+        .ok_or_else(invalid)?
+        .to_owned())
 }
 
 pub(crate) fn as_string_scalar(value: &Sexp) -> Fallible<Option<&'static str>> {

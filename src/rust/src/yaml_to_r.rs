@@ -1,83 +1,40 @@
 use crate::handlers::HandlerRegistry;
 use crate::r_ext::{self, PreservedSexp};
-use crate::warning::emit_warning;
-use crate::{api_other, Fallible};
+use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml, YamlLoader};
-use saphyr_parser::{Parser, ScalarStyle};
+use saphyr_parser::{Event, Input, Parser, ScalarStyle, SpannedEventReceiver};
 use savvy::{
     NotAvailableValue, OwnedIntegerSexp, OwnedListSexp, OwnedLogicalSexp, OwnedRealSexp, Sexp,
     StringSexp,
 };
-use savvy_ffi as ffi;
-use std::{
-    fs,
-    mem::{self, MaybeUninit},
-};
+use std::{borrow::Cow, fs, mem};
 
-fn resolve_representation(node: &mut Yaml) {
-    let (value, style, tag) = match mem::replace(node, Yaml::BadValue) {
-        Yaml::Representation(value, style, tag) => (value, style, tag),
-        other => {
-            *node = other;
-            return;
-        }
-    };
-
-    let is_plain_empty = style == ScalarStyle::Plain && value.trim().is_empty();
-
-    let parsed = match tag {
-        Some(tag) if tag.is_yaml_core_schema() => match tag.suffix.as_str() {
-            "str" => Yaml::value_from_cow_and_metadata(value, style, Some(&tag)),
-            "null" => {
-                if is_plain_empty {
-                    Yaml::Value(Scalar::Null)
-                } else {
-                    Yaml::value_from_cow_and_metadata(value, style, Some(&tag))
-                }
-            }
-            "bool" | "int" | "float" => Yaml::value_from_cow_and_metadata(value, style, Some(&tag)),
-            _ => Yaml::Tagged(tag, Box::new(Yaml::Value(Scalar::String(value)))),
-        },
-        Some(tag) => Yaml::Tagged(tag, Box::new(Yaml::Value(Scalar::String(value)))),
-        None if is_plain_empty => Yaml::Value(Scalar::Null),
-        None => Yaml::value_from_cow_and_metadata(value, style, None),
-    };
-
-    *node = parsed;
-}
-
-fn yaml_to_robj(
-    node: &mut Yaml,
-    simplify: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
-) -> Fallible<Sexp> {
+fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry<'_>) -> Fallible<Sexp> {
     match node {
         Yaml::Value(scalar) => scalar_to_robj(scalar),
-        Yaml::Tagged(tag, inner) => convert_tagged(tag, inner.as_mut(), simplify, handlers),
+        Yaml::Tagged(tag, inner) => convert_tagged(tag, inner, simplify, handlers),
         Yaml::Sequence(seq) => sequence_to_robj(seq, simplify, handlers),
         Yaml::Mapping(map) => mapping_to_robj(map, simplify, handlers),
-        Yaml::Alias(_) => Err(api_other(
-            "Internal error: encountered unresolved YAML alias node",
-        )),
         Yaml::BadValue => Err(api_other("Encountered an invalid YAML scalar value")),
-        Yaml::Representation(_, _, _) => {
-            resolve_representation(node);
-            yaml_to_robj(node, simplify, handlers)
+        Yaml::Alias(_) | Yaml::Representation(..) => {
+            unreachable!("Saphyr resolves aliases and scalars during loading")
         }
     }
+}
+
+fn r_integer(value: i64) -> Option<i32> {
+    // R reserves the smallest i32 for NA_integer_.
+    i32::try_from(value).ok().filter(|x| !x.is_na())
 }
 
 fn scalar_to_robj(scalar: &Scalar) -> Fallible<Sexp> {
     match scalar {
         Scalar::Null => Ok(r_ext::null()),
         Scalar::Boolean(value) => r_ext::logical_scalar(*value),
-        Scalar::Integer(value) => {
-            if let Ok(v) = i32::try_from(*value) {
-                r_ext::integer_scalar(v)
-            } else {
-                r_ext::real_scalar(*value as f64)
-            }
-        }
+        Scalar::Integer(value) => match r_integer(*value) {
+            Some(value) => r_ext::integer_scalar(value),
+            None => r_ext::real_scalar(*value as f64),
+        },
         Scalar::FloatingPoint(value) => r_ext::real_scalar(value.into_inner()),
         Scalar::String(value) => r_ext::string_scalar(value.as_ref()),
     }
@@ -87,9 +44,9 @@ fn scalar_to_list_element<'a>(scalar: &'a Scalar<'_>) -> Fallible<r_ext::ListEle
     Ok(match scalar {
         Scalar::Null => r_ext::ListElement::null(),
         Scalar::Boolean(value) => r_ext::ListElement::logical(*value),
-        Scalar::Integer(value) => match i32::try_from(*value) {
-            Ok(value) => r_ext::ListElement::integer(value),
-            Err(_) => r_ext::ListElement::real(*value as f64),
+        Scalar::Integer(value) => match r_integer(*value) {
+            Some(value) => r_ext::ListElement::integer(value),
+            None => r_ext::ListElement::real(*value as f64),
         },
         Scalar::FloatingPoint(value) => r_ext::ListElement::real(value.into_inner()),
         Scalar::String(value) => return r_ext::ListElement::string(value.as_ref()),
@@ -101,10 +58,9 @@ fn prepare_list_element(
     index: usize,
     length: usize,
     simplify: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
+    handlers: &HandlerRegistry<'_>,
     target: &mut Option<OwnedListSexp>,
 ) -> Fallible<bool> {
-    resolve_representation(node);
     if matches!(node, Yaml::Value(_)) {
         return Ok(true);
     }
@@ -129,7 +85,7 @@ fn prepared_list_element<'a>(node: &'a Yaml<'_>) -> Fallible<r_ext::ListElement<
 fn materialize_node_list(
     nodes: &mut [Yaml],
     simplify: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
+    handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
     let length = nodes.len();
     let mut target = None;
@@ -152,170 +108,83 @@ fn materialize_node_list(
 
 fn sequence_to_robj(
     seq: &mut [Yaml],
-    simplify_seqs: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
+    simplify: bool,
+    handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
-    #[derive(Copy, Clone, PartialEq, Eq)]
+    if !simplify {
+        return materialize_node_list(seq, simplify, handlers);
+    }
+
+    #[derive(Copy, Clone, PartialEq)]
     enum RVectorType {
-        List,
         Logical,
         Integer,
         Double,
         Character,
     }
+    use RVectorType::*;
 
-    let mut out_type = RVectorType::List;
-    let mut simplify = simplify_seqs;
-
-    if !simplify_seqs {
-        return materialize_node_list(seq, simplify_seqs, handlers);
+    // Only numeric types can mix. Nulls become NA in a typed vector.
+    let mut kind = None;
+    for node in seq.iter() {
+        let current = match node {
+            Yaml::Value(Scalar::Null) => continue,
+            Yaml::Value(Scalar::Boolean(_)) => Logical,
+            Yaml::Value(Scalar::Integer(i)) if r_integer(*i).is_some() => Integer,
+            Yaml::Value(Scalar::Integer(_) | Scalar::FloatingPoint(_)) => Double,
+            Yaml::Value(Scalar::String(_)) => Character,
+            _ => return materialize_node_list(seq, simplify, handlers),
+        };
+        kind = match (kind, current) {
+            (None, _) => Some(current),
+            (Some(previous), _) if previous == current => kind,
+            (Some(Integer), Double) | (Some(Double), Integer) => Some(Double),
+            _ => return materialize_node_list(seq, simplify, handlers),
+        };
     }
 
-    // iterate over the vec once to see if we can simplify, fail early/fast if not
-    for node in seq.iter_mut() {
-        resolve_representation(node);
-        match node {
-            Yaml::Tagged(_, _) => {
-                simplify = false;
-                break;
+    match kind {
+        None => materialize_node_list(seq, simplify, handlers),
+        Some(Logical) => {
+            let mut out = OwnedLogicalSexp::new(seq.len())?;
+            for (i, node) in seq.iter().enumerate() {
+                match node {
+                    Yaml::Value(Scalar::Boolean(b)) => out.set_elt(i, *b)?,
+                    Yaml::Value(Scalar::Null) => out.set_na(i)?,
+                    _ => unreachable!(),
+                }
             }
-            Yaml::Value(scalar_type) => {
-                let this_kind = match scalar_type {
-                    Scalar::Null => RVectorType::List,
-                    Scalar::Boolean(_) => RVectorType::Logical,
-                    Scalar::Integer(_) => RVectorType::Integer,
-                    Scalar::FloatingPoint(_) => RVectorType::Double,
-                    Scalar::String(_) => RVectorType::Character,
-                };
-
-                if this_kind == out_type || matches!(scalar_type, Scalar::Null) {
-                    continue;
-                }
-                if this_kind == RVectorType::Double && out_type == RVectorType::Integer {
-                    out_type = RVectorType::Double;
-                    continue;
-                }
-                if let Scalar::Integer(i) = scalar_type {
-                    if out_type == RVectorType::Double {
-                        continue;
-                    }
-                    if i32::try_from(*i).is_err() {
-                        out_type = RVectorType::Double;
-                        continue;
-                    }
-                }
-                if out_type == RVectorType::List {
-                    out_type = this_kind;
-                    continue;
-                }
-                simplify = false;
-                break;
-            }
-            _ => {
-                simplify = false;
-                break;
-            }
+            Ok(out.into())
         }
-    }
-
-    if simplify {
-        match out_type {
-            RVectorType::Logical => {
-                return simplified_logical_sequence_to_robj(seq);
-            }
-            RVectorType::Integer => {
-                return simplified_integer_sequence_to_robj(seq);
-            }
-            RVectorType::Double => {
-                return simplified_double_sequence_to_robj(seq);
-            }
-            RVectorType::Character => {
-                let values: Vec<_> = seq
-                    .iter()
-                    .map(|node| match node {
-                        Yaml::Value(Scalar::String(value)) => r_ext::string_data(value.as_ref()),
-                        Yaml::Value(Scalar::Null) => r_ext::string_data(<&str>::na()),
-                        _ => unreachable!("expected only strings or nulls"),
-                    })
-                    .collect::<Fallible<Vec<_>>>()?;
-                return r_ext::materialize_string_vector(&values);
-            }
-            RVectorType::List => {}
-        }
-    }
-
-    // can't simplify, return a list
-    materialize_node_list(seq, simplify_seqs, handlers)
-}
-
-fn simplified_logical_sequence_to_robj(seq: &[Yaml]) -> Fallible<Sexp> {
-    // SAFETY: `sequence_to_robj()` calls this only after checking this same
-    // sequence contains only booleans and nulls. After allocation succeeds, the
-    // loop writes exactly one initialized value to every slot before return.
-    let out = unsafe {
-        let out = OwnedLogicalSexp::new_without_init(seq.len())?;
-        let slots = std::slice::from_raw_parts_mut(
-            ffi::LOGICAL(out.inner()).cast::<MaybeUninit<i32>>(),
-            seq.len(),
-        );
-        for (slot, node) in slots.iter_mut().zip(seq) {
-            let value = match node {
-                Yaml::Value(Scalar::Boolean(b)) => *b as i32,
+        Some(Integer) => Ok(
+            OwnedIntegerSexp::try_from_iter(seq.iter().map(|node| match node {
+                Yaml::Value(Scalar::Integer(i)) => *i as i32,
                 Yaml::Value(Scalar::Null) => i32::na(),
-                _ => unreachable!("expected only booleans or nulls"),
-            };
-            MaybeUninit::write(slot, value);
-        }
-        out
-    };
-    Ok(out.into())
-}
-
-fn simplified_integer_sequence_to_robj(seq: &[Yaml]) -> Fallible<Sexp> {
-    // SAFETY: `sequence_to_robj()` calls this only after checking this same
-    // sequence contains only i32-representable integers and nulls. After
-    // allocation succeeds, the loop writes every slot before return.
-    let out = unsafe {
-        let out = OwnedIntegerSexp::new_without_init(seq.len())?;
-        let slots = std::slice::from_raw_parts_mut(
-            ffi::INTEGER(out.inner()).cast::<MaybeUninit<i32>>(),
-            seq.len(),
-        );
-        for (slot, node) in slots.iter_mut().zip(seq) {
-            let value = match node {
-                Yaml::Value(Scalar::Integer(value)) => *value as i32,
-                Yaml::Value(Scalar::Null) => i32::na(),
-                _ => unreachable!("expected only integers or nulls"),
-            };
-            MaybeUninit::write(slot, value);
-        }
-        out
-    };
-    Ok(out.into())
-}
-
-fn simplified_double_sequence_to_robj(seq: &[Yaml]) -> Fallible<Sexp> {
-    // SAFETY: `sequence_to_robj()` calls this only after checking this same
-    // sequence contains only doubles, integers, and nulls. After allocation
-    // succeeds, the loop writes every slot before return.
-    let out = unsafe {
-        let out = OwnedRealSexp::new_without_init(seq.len())?;
-        let slots = std::slice::from_raw_parts_mut(
-            ffi::REAL(out.inner()).cast::<MaybeUninit<f64>>(),
-            seq.len(),
-        );
-        for (slot, node) in slots.iter_mut().zip(seq) {
-            let value = match node {
-                Yaml::Value(Scalar::FloatingPoint(value)) => value.into_inner(),
-                Yaml::Value(Scalar::Integer(value)) => *value as f64,
+                _ => unreachable!(),
+            }))?
+            .into(),
+        ),
+        Some(Double) => Ok(
+            OwnedRealSexp::try_from_iter(seq.iter().map(|node| match node {
+                Yaml::Value(Scalar::FloatingPoint(x)) => x.into_inner(),
+                Yaml::Value(Scalar::Integer(i)) => *i as f64,
                 Yaml::Value(Scalar::Null) => f64::na(),
-                _ => unreachable!("expected only doubles, integers, or nulls"),
-            };
-            MaybeUninit::write(slot, value);
+                _ => unreachable!(),
+            }))?
+            .into(),
+        ),
+        Some(Character) => {
+            let values = seq
+                .iter()
+                .map(|node| match node {
+                    Yaml::Value(Scalar::String(value)) => r_ext::string_data(value.as_ref()),
+                    Yaml::Value(Scalar::Null) => r_ext::string_data(<&str>::na()),
+                    _ => unreachable!(),
+                })
+                .collect::<Fallible<Vec<_>>>()?;
+            r_ext::materialize_string_vector(&values)
         }
-        out
-    };
-    Ok(out.into())
+    }
 }
 
 enum PreparedKey<'input> {
@@ -329,23 +198,20 @@ enum PreparedKey<'input> {
 fn mapping_to_robj(
     map: &mut Mapping,
     simplify: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
+    handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
     let len = map.len();
 
     let mut entries = Vec::with_capacity(len);
     let mut value_target = None;
 
-    // Both loaders preserve scalar representations. Resolve keys while consuming
-    // the mapping to avoid cloning them.
+    // Resolve keys while consuming the mapping to avoid cloning them.
     for (i, (mut key, mut value)) in mem::take(map).into_iter().enumerate() {
-        resolve_representation(&mut key);
-
         // If the key is tagged and a handler exists, apply it to the key itself.
         // Keep the handled value alive so we can borrow its string data when
         // constructing R names without allocating.
-        let key = if let (Some(registry), Yaml::Tagged(tag, node)) = (handlers, &mut key) {
-            if let Some(handler) = registry.get_for_tag(tag.as_ref()) {
+        let key = if let Yaml::Tagged(tag, node) = &mut key {
+            if let Some(handler) = handlers.get(tag.suffix.as_str()) {
                 let value = yaml_to_robj(node.as_mut(), simplify, handlers)?;
                 let value = PreservedSexp::new(r_ext::call1(handler, value)?);
                 let name = name_if_bare_string(&value.value())?;
@@ -433,56 +299,45 @@ fn convert_tagged(
     tag: &Tag,
     node: &mut Yaml,
     simplify: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
+    handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
-    if let Some(registry) = handlers {
-        if let Some(handler) = registry.get_for_tag(tag) {
-            let value = yaml_to_robj(node, simplify, handlers)?;
-            return r_ext::call1(handler, value);
-        }
-    }
-
     let value = yaml_to_robj(node, simplify, handlers)?;
-    if tag.is_yaml_core_schema()
-        && matches!(
-            tag.suffix.as_str(),
-            "str" | "null" | "bool" | "int" | "float" | "seq" | "map"
-        )
-    {
-        return Ok(value);
-    }
-
-    set_yaml_tag_attr(value, tag)
-}
-
-fn is_core_null_tag(tag: &Tag) -> bool {
-    tag.is_yaml_core_schema() && tag.suffix.as_str() == "null"
-}
-
-fn set_yaml_tag_attr(value: Sexp, tag: &Tag) -> Fallible<Sexp> {
-    let mut rendered_tag = String::with_capacity(tag.handle.len() + tag.suffix.len());
-    rendered_tag.push_str(tag.handle.as_str());
-    rendered_tag.push_str(tag.suffix.as_str());
-
-    if rendered_tag.is_empty() {
-        return Ok(value);
-    }
-
-    if value.is_null() {
-        if !is_core_null_tag(tag) {
-            let warn_msg = format!(
-                "yaml12: discarding tag `{rendered_tag}` on null scalar; R NULL cannot carry attributes"
-            );
-            emit_warning(&warn_msg)?;
-        }
-        return Ok(value);
+    if let Some(handler) = handlers.get(tag.suffix.as_str()) {
+        return r_ext::call1(handler, value);
     }
 
     let value_guard = PreservedSexp::new(value);
-    let tag_value = PreservedSexp::new(r_ext::string_scalar(rendered_tag.as_str())?);
+    let tag_value = PreservedSexp::new(tag_attribute(tag)?);
     let mut value = value_guard.value();
     r_ext::set_attrib_sym(&mut value, r_ext::sym_yaml_tag(), tag_value.value())?;
     Ok(value)
+}
+
+fn tag_attribute(tag: &Tag) -> Fallible<Sexp> {
+    // The writer accepts YAML syntax in yaml_tag. Keep the resolved name
+    // unless it needs escaping or would be read as a different tag.
+    let name = tag.suffix.as_str();
+    let shorthand = name
+        .strip_prefix('!')
+        .or_else(|| name.strip_prefix(YAML_PREFIX));
+    let suffix = shorthand.unwrap_or(name);
+    if !suffix.is_empty()
+        && suffix.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || b"-#;/?:@&=+$_.~*'()".contains(&b)
+                || (shorthand.is_none() && b"!,[]".contains(&b))
+        })
+    {
+        return r_ext::string_scalar(name);
+    }
+
+    // Let Saphyr spell the tag verbatim on an empty scalar, e.g. !<!!null>.
+    let empty = Yaml::Representation("".into(), ScalarStyle::Plain, Some(Cow::Borrowed(tag)));
+    let mut yaml = String::new();
+    saphyr::YamlEmitter::new(&mut yaml)
+        .dump(&empty)
+        .map_err(|err| api_other(err.to_string()))?;
+    r_ext::string_scalar(crate::yaml_body(&yaml, false).trim_end())
 }
 
 fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
@@ -492,13 +347,65 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
     }
 }
 
-fn load_yaml_documents<'input>(text: &'input str, multi: bool) -> Fallible<Vec<Yaml<'input>>> {
-    let mut parser = Parser::new_from_str(text);
+// A %TAG directive can split the URI anywhere. Only give Saphyr the core
+// handle for built-in tags. R handlers need the full name for all others.
+pub(crate) fn normalize_tag(tag: &mut Option<Cow<Tag>>, kind: &str) -> Fallible<()> {
+    let Some(t) = tag else { return Ok(()) };
+    let t = t.to_mut();
+    t.suffix.insert_str(0, &t.handle);
+    t.handle.clear();
+    if t.suffix == "!" {
+        // A non-specific ! requests the default string, sequence or mapping type.
+        *tag = None;
+    } else if let Some(name) = t.suffix.strip_prefix(YAML_PREFIX) {
+        if crate::check_core_tag(name, kind)? {
+            t.handle.push_str(YAML_PREFIX);
+            t.suffix.drain(..YAML_PREFIX.len());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn load_yaml_documents(
+    parser: Parser<'_, impl Input>,
+    multi: bool,
+) -> Fallible<Vec<Yaml<'_>>> {
     let mut loader = YamlLoader::default();
-    loader.early_parse(false);
-    parser
-        .load(&mut loader, multi)
-        .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
+    for item in parser {
+        let (mut event, span) =
+            item.map_err(|err| api_other(format!("YAML parse error: {err}")))?;
+        match &mut event {
+            Event::Scalar(value, style, _, tag @ Some(_)) => {
+                normalize_tag(tag, "scalar")?;
+                if let Some(core) = tag.as_ref().filter(|t| t.is_yaml_core_schema()) {
+                    // Explicit tags take precedence over quoting (e.g. !!int "1").
+                    *style = ScalarStyle::Plain;
+                    // Invalid scalars become BadValue, which would compare equal.
+                    if Scalar::parse_from_cow_and_metadata(Cow::Borrowed(value), *style, Some(core))
+                        .is_none()
+                    {
+                        return Err(api_other(
+                            "Unsupported YAML: Encountered an invalid YAML scalar value",
+                        ));
+                    }
+                } else {
+                    // Preserve text for bare ! and custom handlers, even for !tag 123.
+                    *style = ScalarStyle::SingleQuoted;
+                }
+            }
+            Event::SequenceStart(_, tag @ Some(_)) => normalize_tag(tag, "sequence")?,
+            Event::MappingStart(_, tag @ Some(_)) => normalize_tag(tag, "mapping")?,
+            _ => {}
+        }
+        let done = !multi && matches!(event, Event::DocumentEnd);
+        loader.on_event(event, span);
+        if let Some(err) = loader.error() {
+            return Err(api_other(format!("YAML parse error: {err}")));
+        }
+        if done {
+            break;
+        }
+    }
     Ok(loader.into_documents())
 }
 
@@ -508,8 +415,7 @@ pub(crate) fn parse_yaml_impl(
     simplify: bool,
     handlers: Sexp,
 ) -> Fallible<Sexp> {
-    let handler_registry = HandlerRegistry::from_robj(&handlers)?;
-    let handlers = handler_registry.as_ref();
+    let handlers = &crate::handlers::from_robj(&handlers)?;
 
     match text.len() {
         0 => Ok(r_ext::null()),
@@ -518,12 +424,12 @@ pub(crate) fn parse_yaml_impl(
             if first.is_na() {
                 return Err(api_other("`text` must not contain NA strings"));
             }
-            let docs = load_yaml_documents(first, multi)?;
+            let docs = load_yaml_documents(Parser::new_from_str(first), multi)?;
             docs_to_robj(docs, multi, simplify, handlers)
         }
         _ => {
             let joined_iter = joined_lines_iter(&text)?;
-            let docs = load_yaml_documents_iter(joined_iter, multi)?;
+            let docs = load_yaml_documents(Parser::new_from_iter(joined_iter), multi)?;
             docs_to_robj(docs, multi, simplify, handlers)
         }
     }
@@ -533,7 +439,7 @@ fn docs_to_robj(
     mut docs: Vec<Yaml<'_>>,
     multi: bool,
     simplify: bool,
-    handlers: Option<&HandlerRegistry<'_>>,
+    handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
     if multi {
         materialize_node_list(&mut docs, simplify, handlers).map_err(wrap_unsupported)
@@ -545,7 +451,7 @@ fn docs_to_robj(
     }
 }
 
-fn joined_lines_iter(text: &StringSexp) -> Fallible<JoinedLinesIter> {
+pub(crate) fn joined_lines_iter(text: &StringSexp) -> Fallible<impl Iterator<Item = char>> {
     let mut lines = Vec::with_capacity(text.len());
     for i in 0..text.len() {
         let line = r_ext::string_elt(text, i)?;
@@ -554,53 +460,10 @@ fn joined_lines_iter(text: &StringSexp) -> Fallible<JoinedLinesIter> {
         }
         lines.push(line);
     }
-    Ok(JoinedLinesIter::new(lines))
-}
-
-struct JoinedLinesIter {
-    lines: Vec<&'static str>,
-    index: usize,
-    current: std::str::Chars<'static>,
-}
-
-impl JoinedLinesIter {
-    fn new(lines: Vec<&'static str>) -> Self {
-        let current = lines.first().copied().unwrap_or("").chars();
-        Self {
-            lines,
-            index: 1,
-            current,
-        }
-    }
-}
-
-impl Iterator for JoinedLinesIter {
-    type Item = char;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if let Some(ch) = self.current.next() {
-            return Some(ch);
-        }
-        if self.index < self.lines.len() {
-            self.current = self.lines[self.index].chars();
-            self.index += 1;
-            return Some('\n');
-        }
-        None
-    }
-}
-
-fn load_yaml_documents_iter<'input, I>(iter: I, multi: bool) -> Fallible<Vec<Yaml<'input>>>
-where
-    I: Iterator<Item = char> + 'input,
-{
-    let mut parser = Parser::new_from_iter(iter);
-    let mut loader = YamlLoader::default();
-    loader.early_parse(false);
-    parser
-        .load(&mut loader, multi)
-        .map_err(|err| api_other(format!("YAML parse error: {err}")))?;
-    Ok(loader.into_documents())
+    Ok(lines
+        .into_iter()
+        .enumerate()
+        .flat_map(|(i, line)| (i != 0).then_some('\n').into_iter().chain(line.chars())))
 }
 
 pub(crate) fn read_yaml_impl(
@@ -609,11 +472,10 @@ pub(crate) fn read_yaml_impl(
     simplify: bool,
     handlers: Sexp,
 ) -> Fallible<Sexp> {
-    let handler_registry = HandlerRegistry::from_robj(&handlers)?;
-    let handlers = handler_registry.as_ref();
+    let handlers = &crate::handlers::from_robj(&handlers)?;
 
     let contents = fs::read_to_string(path)
         .map_err(|err| api_other(format!("Failed to read `{path}`: {err}")))?;
-    let docs = load_yaml_documents(&contents, multi)?;
+    let docs = load_yaml_documents(Parser::new_from_str(&contents), multi)?;
     docs_to_robj(docs, multi, simplify, handlers)
 }
