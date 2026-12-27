@@ -297,6 +297,21 @@ fn apply_tag_if_present(robj: &Sexp, node: Yaml<'static>) -> Fallible<Yaml<'stat
     } else {
         format!("<{tag}>")
     };
+    // Core tags can be written as !!name or !<tag:yaml.org,2002:name>.
+    let core = suffix.strip_prefix('!').or_else(|| {
+        suffix
+            .strip_prefix('<')?
+            .strip_suffix('>')?
+            .strip_prefix(YAML_PREFIX)
+    });
+    if let Some(name) = core {
+        let kind = match node {
+            Yaml::Sequence(_) => "sequence",
+            Yaml::Mapping(_) => "mapping",
+            _ => "scalar",
+        };
+        crate::check_core_tag(name, kind)?;
+    }
     let tag = Tag {
         handle: "!".to_string(),
         suffix,

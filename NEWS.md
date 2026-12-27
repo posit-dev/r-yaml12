@@ -11,9 +11,10 @@
   compare its entries in order.
 
 * Explicit scalar tags now take precedence over quoting. For example,
-  `!!int "1"` parses as the integer `1L`. A bare `!` now requests the
-  default type without adding a `yaml_tag` attribute. For example,
-  `! 12` parses as the string `"12"`.
+  `!!int "1"` parses as the integer `1L`. Reading or writing a built-in
+  tag on the wrong kind of node, such as `!!int [1, 2]`, now raises an
+  error. A bare `!` now requests the default type without adding a
+  `yaml_tag` attribute. For example, `! 12` parses as the string `"12"`.
 
 * A handler for `tag:yaml.org,2002:set` now matches both `!!set` and
   `!<tag:yaml.org,2002:set>`. This also applies to other non-core tags.

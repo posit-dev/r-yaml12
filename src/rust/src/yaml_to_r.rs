@@ -322,21 +322,21 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
 
 // A %TAG directive can split the URI anywhere. Only give Saphyr the core
 // handle for built-in tags. R handlers need the full name for all others.
-fn normalize_tag(tag: &mut Option<Cow<Tag>>) {
-    let Some(t) = tag else { return };
+fn normalize_tag(tag: &mut Option<Cow<Tag>>, kind: &str) -> Fallible<()> {
+    let Some(t) = tag else { return Ok(()) };
     let t = t.to_mut();
     t.suffix.insert_str(0, &t.handle);
     t.handle.clear();
     if t.suffix == "!" {
         // A non-specific ! requests the default string, sequence or mapping type.
         *tag = None;
-    } else if matches!(
-        t.suffix.strip_prefix(YAML_PREFIX),
-        Some("str" | "null" | "bool" | "int" | "float" | "seq" | "map")
-    ) {
-        t.handle.push_str(YAML_PREFIX);
-        t.suffix.drain(..YAML_PREFIX.len());
+    } else if let Some(name) = t.suffix.strip_prefix(YAML_PREFIX) {
+        if crate::check_core_tag(name, kind)? {
+            t.handle.push_str(YAML_PREFIX);
+            t.suffix.drain(..YAML_PREFIX.len());
+        }
     }
+    Ok(())
 }
 
 pub(crate) fn load_yaml_documents(
@@ -349,7 +349,7 @@ pub(crate) fn load_yaml_documents(
             item.map_err(|err| api_other(format!("YAML parse error: {err}")))?;
         match &mut event {
             Event::Scalar(value, style, _, tag @ Some(_)) => {
-                normalize_tag(tag);
+                normalize_tag(tag, "scalar")?;
                 if let Some(core) = tag.as_ref().filter(|t| t.is_yaml_core_schema()) {
                     // Explicit tags take precedence over quoting (e.g. !!int "1").
                     *style = ScalarStyle::Plain;
@@ -366,7 +366,8 @@ pub(crate) fn load_yaml_documents(
                     *style = ScalarStyle::SingleQuoted;
                 }
             }
-            Event::SequenceStart(_, tag) | Event::MappingStart(_, tag) => normalize_tag(tag),
+            Event::SequenceStart(_, tag @ Some(_)) => normalize_tag(tag, "sequence")?,
+            Event::MappingStart(_, tag @ Some(_)) => normalize_tag(tag, "mapping")?,
             _ => {}
         }
         let done = !multi && matches!(event, Event::DocumentEnd);

@@ -587,6 +587,8 @@ test_that("parse_yaml errors clearly on invalid canonical tags", {
     parse_yaml("!!bool wrong: a\n!!int okay: b"),
     "invalid YAML scalar"
   )
+  expect_error(parse_yaml("!!int [1,2]: a\n[1,2]: b"), "!!int.*sequence")
+  expect_error(parse_yaml("!<tag:yaml.org,2002:seq> {x: 1}"), "!!seq.*mapping")
 })
 
 test_that("parse_yaml preserves unknown core tags", {

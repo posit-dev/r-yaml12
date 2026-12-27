@@ -19,6 +19,23 @@ fn api_other(msg: impl Into<String>) -> savvy::Error {
     savvy::Error::new(msg.into())
 }
 
+// Saphyr drops core tags on collections without checking the node kind.
+// Keep other tags in the same namespace (e.g. !!set) available to handlers.
+fn check_core_tag(name: &str, kind: &str) -> Fallible<bool> {
+    let expected = match name {
+        "str" | "null" | "bool" | "int" | "float" => "scalar",
+        "seq" => "sequence",
+        "map" => "mapping",
+        _ => return Ok(false),
+    };
+    if kind != expected {
+        return Err(api_other(format!(
+            "YAML tag !!{name} cannot be applied to a {kind}"
+        )));
+    }
+    Ok(true)
+}
+
 #[savvy_init]
 fn init_yaml12(_dll_info: *mut DllInfo) -> savvy::Result<()> {
     r_ext::init_symbols()

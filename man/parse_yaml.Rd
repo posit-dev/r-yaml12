@@ -34,9 +34,10 @@ document. When \code{multi = TRUE}, returns a list of parsed documents.
 \details{
 Custom YAML tags without a corresponding handler are preserved in a
 \code{yaml_tag} attribute. A bare \code{!} requests the default type (string,
-sequence or mapping) and leaves no attribute. Mappings with keys that are
-not all simple scalar strings are returned as a named list with a
-\code{yaml_keys} attribute.
+sequence or mapping) and leaves no attribute. Built-in tags must match
+the node kind. For example, \code{!!int [1, 2]} is an error because \verb{[1, 2]}
+is a sequence. Mappings with keys that are not all simple scalar strings
+are returned as a named list with a \code{yaml_keys} attribute.
 }
 \section{Duplicate mapping keys}{
 

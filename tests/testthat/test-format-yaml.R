@@ -1357,6 +1357,16 @@ test_that("format_yaml rejects invalid scalar tags on mapping keys", {
   expect_error(format_yaml(value), "invalid YAML scalar")
 })
 
+test_that("format_yaml checks that core tags match the node kind", {
+  key <- structure(1:2, yaml_tag = "!!int")
+  value <- structure(list("v"), yaml_keys = list(key))
+  expect_error(format_yaml(value), "!!int.*sequence")
+  expect_error(
+    format_yaml(structure(list(x = 1L), yaml_tag = "!<tag:yaml.org,2002:seq>")),
+    "!!seq.*mapping"
+  )
+})
+
 test_that("format_yaml round-trips mixed NA and empty names", {
   obj <- list(1L, 2L, 3L)
   names(obj) <- c("a", NA, "")
