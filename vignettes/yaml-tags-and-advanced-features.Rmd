@@ -132,15 +132,25 @@ ids <- "
 first: 9007199254740993
 second: !!int 170141183460469231731687303715884105727
 "
-str(parse_yaml(ids, handlers = integers))
+parsed <- parse_yaml(ids, handlers = integers)
+str(parsed)
+cat(format_yaml(parsed))
 ```
 
-For signed 64-bit decimal integers you can use `bit64::as.integer64`
-in place of `identity`. For larger decimal integers, one option is
-`bignum::biginteger`. Choose a handler that accepts the spellings in
-your data. It receives any sign, leading zeros and radix prefix, even
-for integers outside the signed 64-bit range. With an explicit tag,
-the handler also decides whether the text is valid.
+Use `identity` to keep the digits intact when writing the IDs back
+as YAML strings. For calculations, you can instead use
+`bit64::as.integer64` for decimal integers in the signed 64-bit range
+except `-9223372036854775808`, which `bit64` reserves for `NA`. For
+decimal integers of arbitrary size, one option is `bignum::biginteger`.
+
+Convert these objects to decimal strings before writing them.
+For an `integer64` value `x`, use `as.character(x)`. Passing `x` directly
+to `format_yaml()` or `write_yaml()` writes the underlying double.
+For a `biginteger` value, use `format(x, notation = "dec")`.
+
+Choose a handler that accepts the spellings in your data. It receives
+any sign, leading zeros and radix prefix. With an explicit tag, the
+handler also decides whether the text is valid.
 
 The same approach works for `float`, `bool`, `null`, and `str`. The
 handler runs once per matching scalar, including mapping keys. A
