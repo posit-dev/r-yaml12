@@ -7,7 +7,7 @@ mod yaml_to_r;
 use crate::r_ext::null;
 use crate::r_to_yaml::yaml_body;
 use saphyr::{LoadableYamlNode, Yaml};
-use savvy::{NotAvailableValue, NumericScalar, Sexp, StringSexp, savvy, savvy_init};
+use savvy::{NumericScalar, Sexp, StringSexp, savvy, savvy_init};
 use savvy_ffi::DllInfo;
 
 pub(crate) type Fallible<T> = savvy::Result<T>;
@@ -80,21 +80,6 @@ fn dbg_yaml_native(text: StringSexp) -> savvy::Result<Sexp> {
     Ok(null())
 }
 
-fn path_arg(path: &StringSexp, name: &str) -> savvy::Result<String> {
-    if path.len() != 1 {
-        return Err(api_other(format!(
-            "`{name}` must be a single, non-missing string"
-        )));
-    }
-    let path = r_ext::string_elt(path, 0)?;
-    if path.is_na() {
-        return Err(api_other(format!(
-            "`{name}` must be a single, non-missing string"
-        )));
-    }
-    Ok(path.to_string())
-}
-
 fn optional_path_arg(path: Sexp) -> savvy::Result<Option<String>> {
     if path.is_null() {
         return Ok(None);
@@ -102,7 +87,7 @@ fn optional_path_arg(path: Sexp) -> savvy::Result<Option<String>> {
 
     let path = StringSexp::try_from(path)
         .map_err(|_| api_other("`path` must be NULL or a single, non-missing string"))?;
-    path_arg(&path, "path").map(Some)
+    r_ext::path_arg(path).map(Some)
 }
 
 #[savvy]
@@ -112,7 +97,7 @@ fn read_yaml_native(
     simplify: bool,
     handlers: Sexp,
 ) -> savvy::Result<Sexp> {
-    let path = path_arg(&path, "path")?;
+    let path = r_ext::path_arg(path)?;
     yaml_to_r::read_yaml_impl(&path, multi, simplify, handlers)
 }
 
