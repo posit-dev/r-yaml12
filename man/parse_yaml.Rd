@@ -19,8 +19,9 @@ stream.}
 simplifying to atomic vectors.}
 
 \item{handlers}{Named list of R functions for built-in scalar types or
-custom tags. Use the resolved tag name. For example,
-\code{list(gizmo = toupper)} transforms \verb{!<gizmo> foo} into \code{"FOO"}.}
+custom tags. Use a built-in scalar shorthand such as \code{!!int} or the
+resolved tag name. For example, \code{list(gizmo = toupper)} transforms
+\verb{!<gizmo> foo} into \code{"FOO"}.}
 
 \item{path}{Scalar string path to a YAML file. Tilde prefixes (\code{~}) are
 expanded as by \code{\link[base:path.expand]{base::path.expand()}}.}
@@ -47,11 +48,14 @@ are returned as a named list with a \code{yaml_keys} attribute.
 }
 \section{Scalar handlers}{
 
-To override how yaml12 reads a built-in scalar type, name a handler
-with the full tag name, e.g. \code{list("tag:yaml.org,2002:int" = identity)}.
-The five scalar types are \code{int}, \code{float}, \code{bool}, \code{null}, and \code{str}.
+The handler names \code{!!int}, \code{!!float}, \code{!!bool}, \code{!!null}, and \code{!!str} are
+reserved for built-in scalar types. You can also use the full tag name,
+e.g. \verb{tag:yaml.org,2002:int} for \code{!!int}. Registering both spellings for
+the same type is an error. A bare name like \code{int} matches the custom tag
+\verb{!<int>}.
+
 Handlers apply to both keys and values, whether the tag is implicit
-or explicit. A \code{str} handler also sees ordinary mapping names.
+or explicit. A \code{!!str} handler also sees ordinary mapping names.
 
 The handler receives a single string after YAML quoting and escapes
 have been decoded. For example, \code{+0016} and \verb{!!int "+0016"} both pass
@@ -113,7 +117,7 @@ causes an error. The root of each document is at level one.
 dput(parse_yaml("foo: [1, 2, 3]"))
 
 # Keep every digit of an unquoted identifier.
-handlers <- list("tag:yaml.org,2002:int" = identity)
+handlers <- list("!!int" = identity)
 parse_yaml("id: 9007199254740993", handlers = handlers)
 
 # homogeneous sequences simplify by default.

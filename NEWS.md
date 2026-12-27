@@ -1,10 +1,11 @@
 # yaml12 (development version)
 
-* `parse_yaml()` and `read_yaml()` now accept handlers for the built-in
-  scalar types `int`, `float`, `bool`, `null`, and `str`. For example,
-  `handlers = list("tag:yaml.org,2002:int" = identity)` preserves all
-  digits of large integers as strings. For types with a handler, duplicate
-  keys are checked by tag and decoded text before the handler runs.
+* `parse_yaml()` and `read_yaml()` now accept handlers for the five built-in
+  scalar types. Use `!!int`, `!!float`, `!!bool`, `!!null`, or `!!str` in
+  place of the full tag name. For example, `handlers = list("!!int" = identity)`
+  preserves all digits of large integers as strings. For types with a
+  handler, duplicate keys are checked by tag and decoded text before the
+  handler runs.
 
 * `parse_yaml()` and `read_yaml()` now error on duplicate mapping keys (#33).
   This includes equivalent string keys such as `key` and `"key"`.

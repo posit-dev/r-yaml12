@@ -411,11 +411,11 @@ test_that("parse_yaml matches handlers by resolved tag name", {
 
 test_that("scalar handlers receive decoded text for implicit and explicit tags", {
   handlers <- list(
-    "tag:yaml.org,2002:int" = function(x) paste0("i", x),
-    "tag:yaml.org,2002:float" = identity,
-    "tag:yaml.org,2002:bool" = identity,
-    "tag:yaml.org,2002:null" = identity,
-    "tag:yaml.org,2002:str" = toupper,
+    "!!int" = function(x) paste0("i", x),
+    "!!float" = identity,
+    "!!bool" = identity,
+    "!!null" = identity,
+    "!!str" = toupper,
     int = identity
   )
   yaml <- c(
@@ -430,6 +430,10 @@ test_that("scalar handlers receive decoded text for implicit and explicit tags",
     )
   )
   expect_identical(parse_yaml("!!int abc", handlers = handlers), "iabc")
+  expect_identical(
+    parse_yaml("!<!!int> 16", handlers = handlers),
+    structure("16", yaml_tag = "!<!!int>")
+  )
   expect_error(parse_yaml("!!int [1]", handlers = handlers), "!!int.*sequence")
 })
 
@@ -438,7 +442,7 @@ test_that("read_yaml can preserve integers beyond the signed 64-bit range", {
   id <- "170141183460469231731687303715884105727"
   keys <- c("9223372036854775808", "9223372036854775809")
   writeLines(paste0(keys, ": ", c(paste("&id !!int", id), "*id")), path)
-  handlers <- list("tag:yaml.org,2002:int" = identity)
+  handlers <- list("!!int" = identity)
   expect_identical(
     read_yaml(path, handlers = handlers),
     setNames(list(id, id), keys)
@@ -585,6 +589,8 @@ test_that("parse_yaml errors on duplicate handler names", {
     parse_yaml("value: !dup 1", handlers = dup_handlers),
     "Duplicate handler `!dup`"
   )
+  aliases <- list("tag:yaml.org,2002:int" = identity, "!!int" = as.integer)
+  expect_error(parse_yaml("1", handlers = aliases), "Duplicate handler `!!int`")
 })
 
 test_that("parse_yaml validates handlers argument", {

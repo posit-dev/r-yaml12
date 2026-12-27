@@ -19,11 +19,14 @@ NULL
 #' are returned as a named list with a `yaml_keys` attribute.
 #'
 #' @section Scalar handlers:
-#' To override how yaml12 reads a built-in scalar type, name a handler
-#' with the full tag name, e.g. `list("tag:yaml.org,2002:int" = identity)`.
-#' The five scalar types are `int`, `float`, `bool`, `null`, and `str`.
+#' The handler names `!!int`, `!!float`, `!!bool`, `!!null`, and `!!str` are
+#' reserved for built-in scalar types. You can also use the full tag name,
+#' e.g. `tag:yaml.org,2002:int` for `!!int`. Registering both spellings for
+#' the same type is an error. A bare name like `int` matches the custom tag
+#' `!<int>`.
+#'
 #' Handlers apply to both keys and values, whether the tag is implicit
-#' or explicit. A `str` handler also sees ordinary mapping names.
+#' or explicit. A `!!str` handler also sees ordinary mapping names.
 #'
 #' The handler receives a single string after YAML quoting and escapes
 #' have been decoded. For example, `+0016` and `!!int "+0016"` both pass
@@ -82,8 +85,9 @@ NULL
 #' @param simplify When `FALSE`, keep YAML sequences as R lists instead of
 #'   simplifying to atomic vectors.
 #' @param handlers Named list of R functions for built-in scalar types or
-#'   custom tags. Use the resolved tag name. For example,
-#'   `list(gizmo = toupper)` transforms `!<gizmo> foo` into `"FOO"`.
+#'   custom tags. Use a built-in scalar shorthand such as `!!int` or the
+#'   resolved tag name. For example, `list(gizmo = toupper)` transforms
+#'   `!<gizmo> foo` into `"FOO"`.
 #' @return When `multi = FALSE`, returns a parsed R object for the first
 #'   document. When `multi = TRUE`, returns a list of parsed documents.
 #' @rdname parse_yaml
@@ -91,7 +95,7 @@ NULL
 #' dput(parse_yaml("foo: [1, 2, 3]"))
 #'
 #' # Keep every digit of an unquoted identifier.
-#' handlers <- list("tag:yaml.org,2002:int" = identity)
+#' handlers <- list("!!int" = identity)
 #' parse_yaml("id: 9007199254740993", handlers = handlers)
 #'
 #' # homogeneous sequences simplify by default.

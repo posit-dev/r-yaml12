@@ -54,9 +54,10 @@ parse_yaml("true")
 ## Using handlers to transform tagged nodes while parsing
 
 `parse_yaml()` and `read_yaml()` accept a named list of functions in
-`handlers`. Each name is a resolved YAML tag. A scalar handler receives
-a single string. A handler for a tagged sequence or mapping receives
-the corresponding R vector or list.
+`handlers`. Use the resolved tag name or, for built-in scalar types,
+the shorthand `!!int`, `!!float`, `!!bool`, `!!null`, or `!!str`. A scalar
+handler receives a single string. For a sequence or mapping with a custom
+tag, the handler receives the corresponding R vector or list.
 
 Here is an example of using a handler to evaluate `!expr` nodes.
 
@@ -122,12 +123,11 @@ Handlers make it easy to opt into powerful behaviors (like evaluating
 ### Keeping large integers exact
 
 An unquoted integer can lose digits when converted to an R double.
-To keep the original digits, register a handler for the full YAML tag
-name `tag:yaml.org,2002:int`. It works with or without an explicit
-`!!int` tag.
+To keep the original digits, register an `!!int` handler. It works
+with or without an explicit tag in the YAML document.
 
 ```{r}
-integers <- list("tag:yaml.org,2002:int" = identity)
+integers <- list("!!int" = identity)
 ids <- "
 first: 9007199254740993
 second: !!int 170141183460469231731687303715884105727
@@ -136,6 +136,10 @@ parsed <- parse_yaml(ids, handlers = integers)
 str(parsed)
 cat(format_yaml(parsed))
 ```
+
+The handler name `!!int` is shorthand for `tag:yaml.org,2002:int`.
+Use either spelling for a given handler. The bare name `int` matches
+the custom tag `!<int>`.
 
 Use `identity` to keep the digits intact when writing the IDs back as
 YAML strings. For calculations, `bignum::biginteger` can read both
@@ -152,9 +156,8 @@ Convert the results to decimal strings before writing them. For an
 to `format_yaml()` or `write_yaml()` writes the underlying double.
 For a `biginteger` value, use `format(x, notation = "dec")`.
 
-You can also register handlers for `float`, `bool`, `null`, and `str`. The
-handler runs once per matching scalar, including mapping keys. A
-sequence containing handled scalars becomes an R list.
+The handler runs once per matching scalar, including mapping keys.
+A sequence containing handled scalars becomes an R list.
 
 Duplicate keys are checked before handlers run. Normally `16` and
 `0x10` are the same integer key. With an integer handler, their

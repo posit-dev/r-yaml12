@@ -29,9 +29,12 @@ pub(crate) fn from_robj(handlers: &Sexp) -> Fallible<HandlerRegistry> {
                 "Handler `{name}` must be a function (closure or primitive)"
             ))
         })?;
-        // Match the same normalized tags as the loader. A custom !<int>
-        // must stay distinct from the built-in !!int.
-        let (handle, suffix) = match name.strip_prefix(YAML_PREFIX) {
+        // Reserve !! shorthand for built-in scalars. Bare names like
+        // int still match custom tags like !<int>.
+        let scalar = name
+            .strip_prefix("!!")
+            .or_else(|| name.strip_prefix(YAML_PREFIX));
+        let (handle, suffix) = match scalar {
             Some(kind) if SCALAR_TAGS.contains(&kind) => (YAML_PREFIX, kind),
             _ => ("", name),
         };
@@ -41,7 +44,7 @@ pub(crate) fn from_robj(handlers: &Sexp) -> Fallible<HandlerRegistry> {
         };
         if registry.insert(tag, handler).is_some() {
             return Err(api_other(format!(
-                "Duplicate handler `{name}`; handler names must be unique"
+                "Duplicate handler `{name}`. Register only one handler per tag."
             )));
         }
     }
