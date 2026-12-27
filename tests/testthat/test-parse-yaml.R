@@ -90,6 +90,10 @@ test_that("parse_yaml rejects duplicate mapping keys", {
     parse_yaml('1: first\n!!int "1": last'),
     "duplicated key in mapping"
   )
+  expect_error(
+    parse_yaml("%TAG !y! tag:yaml.org,2002\n---\n!y!:int 1: first\n1: last"),
+    "duplicated key in mapping"
+  )
   expect_identical(
     attr(parse_yaml('!!int "1": number\n"1": string'), "yaml_keys"),
     list(1L, "1")
@@ -102,7 +106,11 @@ test_that("parse_yaml rejects duplicate mapping keys", {
 
 test_that("read_yaml checks for duplicates within each requested document", {
   path <- withr::local_tempfile()
-  writeLines(c("key: first", "---", "key: second", "key: third"), path)
+  # The duplicate in the second document takes precedence over later errors.
+  writeLines(
+    c("key: first", "---", "key: second", "key: third", "---", "["),
+    path
+  )
   expect_identical(read_yaml(path), list(key = "first"))
   expect_error(read_yaml(path, multi = TRUE), "duplicated key in mapping")
 })

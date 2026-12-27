@@ -320,23 +320,18 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
     }
 }
 
-// Let Saphyr resolve built-in tags before comparing keys. Keep all other
-// tags in verbatim form so Saphyr preserves them and R sees the full name.
+// A %TAG directive can split the URI anywhere. Only give Saphyr the core
+// handle for built-in tags. R handlers need the full name for all others.
 fn normalize_tag(tag: &mut Tag) {
-    if tag.handle.is_empty() && tag.suffix.starts_with(YAML_PREFIX) {
+    tag.suffix.insert_str(0, &tag.handle);
+    tag.handle.clear();
+    if matches!(
+        tag.suffix.strip_prefix(YAML_PREFIX),
+        Some("str" | "null" | "bool" | "int" | "float" | "seq" | "map")
+    ) {
         tag.handle.push_str(YAML_PREFIX);
         tag.suffix.drain(..YAML_PREFIX.len());
     }
-    if tag.is_yaml_core_schema()
-        && matches!(
-            tag.suffix.as_str(),
-            "str" | "null" | "bool" | "int" | "float" | "seq" | "map"
-        )
-    {
-        return;
-    }
-    tag.suffix.insert_str(0, &tag.handle);
-    tag.handle.clear();
 }
 
 pub(crate) fn load_yaml_documents(
@@ -365,12 +360,12 @@ pub(crate) fn load_yaml_documents(
         }
         let done = !multi && matches!(event, Event::DocumentEnd);
         loader.on_event(event, span);
+        if let Some(err) = loader.error() {
+            return Err(api_other(format!("YAML parse error: {err}")));
+        }
         if done {
             break;
         }
-    }
-    if let Some(err) = loader.error() {
-        return Err(api_other(format!("YAML parse error: {err}")));
     }
     Ok(loader.into_documents())
 }
