@@ -434,11 +434,11 @@ impl<'a> YamlEmitter<'a> {
     }
 }
 
-/// Copied from saphyr's crate-private `char_traits::is_valid_literal_block_scalar`.
+/// Blocks also allow tabs and newlines. A byte order mark requires quotes.
 fn is_valid_literal_block_scalar(string: &str) -> bool {
-    string.chars().all(|character: char| {
-        matches!(character, '\t' | '\n' | '\x20'..='\x7e' | '\u{0085}' | '\u{00a0}'..='\u{d7fff}')
-    })
+    string
+        .chars()
+        .all(|c| matches!(c, '\t' | '\n') || is_plain_safe_char(c))
 }
 
 fn first_content_byte(string: &str) -> Option<u8> {

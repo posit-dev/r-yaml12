@@ -48,7 +48,11 @@ When a key is itself a mapping, Saphyr compares its entries in order.
 It treats \verb{\{x: 1, y: 2\}} and \verb{\{y: 2, x: 1\}} as distinct keys.
 }
 
-\section{Alias expansion}{
+\section{Nesting and alias limits}{
+
+Saphyr allows up to 256 block mappings and sequences to be open at once.
+Flow collections (\verb{[...]} and \code{{...}}) and sequences aligned with their
+parent mapping key do not count toward this limit.
 
 Expanding aliases can add at most 100,000 nodes across the parsed
 documents. An alias that would place a node deeper than 512 levels also

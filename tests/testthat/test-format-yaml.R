@@ -521,6 +521,14 @@ test_that("format_yaml explicitly indents literal blocks with leading whitespace
 
 test_that("format_yaml retains conservative multiline fallbacks", {
   quoted <- list(
+    literal_bom = c(
+      value = "a\ufeffb\nc",
+      expected = "body: \"a\ufeffb\\nc\""
+    ),
+    folded_bom = c(
+      value = "one\ufeff two three four",
+      expected = "body: \"one\ufeff two three four\""
+    ),
     trailing_newlines = c(
       value = "alpha\nbeta\n\n",
       expected = "body: \"alpha\\nbeta\\n\\n\""

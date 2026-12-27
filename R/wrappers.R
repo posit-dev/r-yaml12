@@ -20,7 +20,11 @@ NULL
 #' When a key is itself a mapping, Saphyr compares its entries in order.
 #' It treats `{x: 1, y: 2}` and `{y: 2, x: 1}` as distinct keys.
 #'
-#' @section Alias expansion:
+#' @section Nesting and alias limits:
+#' Saphyr allows up to 256 block mappings and sequences to be open at once.
+#' Flow collections (`[...]` and `{...}`) and sequences aligned with their
+#' parent mapping key do not count toward this limit.
+#'
 #' Expanding aliases can add at most 100,000 nodes across the parsed
 #' documents. An alias that would place a node deeper than 512 levels also
 #' causes an error. The root of each document is at level one.

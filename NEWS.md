@@ -19,9 +19,12 @@
   outside R's non-missing integer range. Previously, `-2147483648` became
   `NA`, and large integers in sequences could overflow.
 
-* `parse_yaml()` and `read_yaml()` now report an error when expanding aliases
-  would exceed 100,000 nodes across the input stream or a nesting depth
-  of 512.
+* `parse_yaml()` and `read_yaml()` now allow up to 256 block mappings and
+  sequences to be open at once. Alias expansion has separate limits of
+  100,000 added nodes across the input stream and a nesting depth of 512.
+
+* `format_yaml()` and `write_yaml()` quote strings containing a byte order
+  mark (U+FEFF) so they round-trip through the updated parser.
 
 * Switched to upstream Saphyr 0.5.0 and updated Savvy to 0.11.0. Source
   installs now require Cargo and rustc 1.85 or newer.
