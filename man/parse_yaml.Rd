@@ -33,8 +33,13 @@ document. When \code{multi = TRUE}, returns a list of parsed documents.
 }
 \details{
 Custom YAML tags without a corresponding handler are preserved in a
-\code{yaml_tag} attribute. A bare \code{!} requests the default type (string,
-sequence or mapping) and leaves no attribute. Built-in tags must match
+\code{yaml_tag} attribute. This usually holds the resolved name. When writing
+that name would change its meaning, the attribute uses verbatim syntax.
+For example, \verb{!<!!null>} keeps its brackets to distinguish the custom
+tag from the built-in \code{!!null}. Handlers always match the resolved name.
+
+A bare \code{!} requests the default type (string, sequence or mapping)
+and leaves no attribute. Built-in tags must match
 the node kind. For example, \code{!!int [1, 2]} is an error because \verb{[1, 2]}
 is a sequence. Mappings with keys that are not all simple scalar strings
 are returned as a named list with a \code{yaml_keys} attribute.

@@ -12,7 +12,7 @@ use std::{borrow::Cow, fs, mem};
 fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry<'_>) -> Fallible<Sexp> {
     match node {
         Yaml::Value(scalar) => scalar_to_robj(scalar),
-        Yaml::Tagged(tag, inner) => convert_tagged(&tag.suffix, inner, simplify, handlers),
+        Yaml::Tagged(tag, inner) => convert_tagged(tag, inner, simplify, handlers),
         Yaml::Sequence(seq) => sequence_to_robj(seq, simplify, handlers),
         Yaml::Mapping(map) => mapping_to_robj(map, simplify, handlers),
         Yaml::BadValue => Err(api_other("Encountered an invalid YAML scalar value")),
@@ -296,21 +296,48 @@ fn name_if_bare_string(robj: &Sexp) -> Fallible<Option<&'static str>> {
 }
 
 fn convert_tagged(
-    tag: &str,
+    tag: &Tag,
     node: &mut Yaml,
     simplify: bool,
     handlers: &HandlerRegistry<'_>,
 ) -> Fallible<Sexp> {
     let value = yaml_to_robj(node, simplify, handlers)?;
-    if let Some(handler) = handlers.get(tag) {
+    if let Some(handler) = handlers.get(tag.suffix.as_str()) {
         return r_ext::call1(handler, value);
     }
 
     let value_guard = PreservedSexp::new(value);
-    let tag_value = PreservedSexp::new(r_ext::string_scalar(tag)?);
+    let tag_value = PreservedSexp::new(tag_attribute(tag)?);
     let mut value = value_guard.value();
     r_ext::set_attrib_sym(&mut value, r_ext::sym_yaml_tag(), tag_value.value())?;
     Ok(value)
+}
+
+fn tag_attribute(tag: &Tag) -> Fallible<Sexp> {
+    // The writer accepts YAML syntax in yaml_tag. Keep the resolved name
+    // unless it needs escaping or would be read as a different tag.
+    let name = tag.suffix.as_str();
+    let shorthand = name
+        .strip_prefix('!')
+        .or_else(|| name.strip_prefix(YAML_PREFIX));
+    let suffix = shorthand.unwrap_or(name);
+    if !suffix.is_empty()
+        && suffix.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || b"-#;/?:@&=+$_.~*'()".contains(&b)
+                || (shorthand.is_none() && b"!,[]".contains(&b))
+        })
+    {
+        return r_ext::string_scalar(name);
+    }
+
+    // Let Saphyr spell the tag verbatim on an empty scalar, e.g. !<!!null>.
+    let empty = Yaml::Representation("".into(), ScalarStyle::Plain, Some(Cow::Borrowed(tag)));
+    let mut yaml = String::new();
+    saphyr::YamlEmitter::new(&mut yaml)
+        .dump(&empty)
+        .map_err(|err| api_other(err.to_string()))?;
+    r_ext::string_scalar(crate::yaml_body(&yaml, false).trim_end())
 }
 
 fn wrap_unsupported(err: savvy::Error) -> savvy::Error {

@@ -566,7 +566,7 @@ test_that("parse_yaml resolves all canonical null tag spellings", {
   }
 
   informative_cases <- list(
-    "!<!!null> ~" = "!!null",
+    "!<!!null> ~" = "!<!!null>",
     "!<!null> ~" = "!null",
     "!null ~" = "!null"
   )
@@ -706,6 +706,16 @@ test_that("parse_yaml round-trips verbatim tags on mapping keys", {
 
   expect_identical(parsed, expected)
   expect_identical(parse_yaml(format_yaml(parsed), simplify = FALSE), parsed)
+})
+
+test_that("custom tag names are not interpreted twice on output", {
+  keys <- parse_yaml("!<!!null> ~: a\nnull: b")
+  expect_identical(parse_yaml(format_yaml(keys)), keys)
+
+  tagged <- parse_yaml("!!%2569nt 1")
+  expect_identical(parse_yaml(format_yaml(tagged)), tagged)
+  handlers <- list("tag:yaml.org,2002:%69nt" = identity)
+  expect_identical(parse_yaml(format_yaml(tagged), handlers = handlers), "1")
 })
 
 test_that("parse_yaml does not set yaml_keys when all mapping keys are strings", {

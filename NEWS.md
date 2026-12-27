@@ -18,6 +18,9 @@
 
 * A handler for `tag:yaml.org,2002:set` now matches both `!!set` and
   `!<tag:yaml.org,2002:set>`. This also applies to other non-core tags.
+  Without a handler, `yaml_tag` now uses verbatim syntax when needed
+  to preserve a custom tag on output. For example, `!<!!null>` stays
+  distinct from the built-in `!!null`.
 
 * `parse_yaml()` and `read_yaml()` now consistently convert signed 64-bit
   integers outside R's non-missing integer range to doubles. Previously,
