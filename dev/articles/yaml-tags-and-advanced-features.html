@@ -87,20 +87,22 @@ might see in the wild.</p>
 <p>Tags annotate any YAML node with extra meaning. In YAML syntax a tag
 always starts with <code>!</code>, and it appears before the node’s
 value; it is not part of the scalar text itself.</p>
-<p><em>yaml12</em> attaches tags as a <code>yaml_tag</code> attribute
-(always a string). The most common form is a simple local short tag that
-starts with <code>!</code>:</p>
+<p><em>yaml12</em> attaches custom tags as a <code>yaml_tag</code>
+attribute (always a string). The most common form is a simple local
+short tag that starts with <code>!</code>:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"!some_tag some_value"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; structure("some_value", yaml_tag = "!some_tag")</span></span></code></pre></div>
-<p>The presence of a custom tag bypasses normal scalar node type
-inference; the scalar is always returned as a string even when the
-content looks like another type.</p>
+<p>A custom tag tells yaml12 to read a scalar as a string even when the
+content looks like another type. A bare <code>!</code> also requests a
+string, but leaves no <code>yaml_tag</code> attribute.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"! true"</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"!custom true"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "true"</span></span>
 <span><span class="co">#&gt; attr(,"yaml_tag")</span></span>
-<span><span class="co">#&gt; [1] "!"</span></span>
+<span><span class="co">#&gt; [1] "!custom"</span></span>
+<span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"! true"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "true"</span></span>
 <span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"true"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
 </div>
@@ -126,7 +128,7 @@ nodes.</p>
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"!expr stop('boom')"</span>, handlers <span class="op">=</span> <span class="va">handlers</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00; font-weight: bold;">Error</span><span style="font-weight: bold;">:</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> boom</span></span></code></pre></div>
-<p>Any tag without a matching handler is left preserved as
+<p>Custom tags without a matching handler are preserved in a
 <code>yaml_tag</code> attribute, and handlers without matching tags are
 left unused.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">

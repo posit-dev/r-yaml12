@@ -17,8 +17,9 @@ Tags annotate any YAML node with extra meaning. In YAML syntax a tag
 always starts with `!`, and it appears before the node’s value; it is
 not part of the scalar text itself.
 
-*yaml12* attaches tags as a `yaml_tag` attribute (always a string). The
-most common form is a simple local short tag that starts with `!`:
+*yaml12* attaches custom tags as a `yaml_tag` attribute (always a
+string). The most common form is a simple local short tag that starts
+with `!`:
 
 ``` r
 
@@ -26,16 +27,18 @@ dput(parse_yaml("!some_tag some_value"))
 #> structure("some_value", yaml_tag = "!some_tag")
 ```
 
-The presence of a custom tag bypasses normal scalar node type inference;
-the scalar is always returned as a string even when the content looks
-like another type.
+A custom tag tells yaml12 to read a scalar as a string even when the
+content looks like another type. A bare `!` also requests a string, but
+leaves no `yaml_tag` attribute.
 
 ``` r
 
-parse_yaml("! true")
+parse_yaml("!custom true")
 #> [1] "true"
 #> attr(,"yaml_tag")
-#> [1] "!"
+#> [1] "!custom"
+parse_yaml("! true")
+#> [1] "true"
 parse_yaml("true")
 #> [1] TRUE
 ```
@@ -70,7 +73,7 @@ parse_yaml("!expr stop('boom')", handlers = handlers)
 #> ! boom
 ```
 
-Any tag without a matching handler is left preserved as `yaml_tag`
+Custom tags without a matching handler are preserved in a `yaml_tag`
 attribute, and handlers without matching tags are left unused.
 
 ``` r

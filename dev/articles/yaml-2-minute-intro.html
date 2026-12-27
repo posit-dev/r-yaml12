@@ -167,6 +167,9 @@ indent:</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">foo</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span></span>
 <span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="fu">bar</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
 <p>→ <code>list(foo = 1L, bar = TRUE)</code></p>
+<p>Each key must be unique within its mapping. For example,
+<code>foo</code> and <code>"foo"</code> are the same string key, so
+using both in one mapping causes a parse error.</p>
 <p>A key at its indent owns anything indented more:</p>
 <div class="sourceCode" id="cb10"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="fu">settings</span><span class="kw">:</span></span>
 <span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="at">  </span><span class="fu">simplify</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>

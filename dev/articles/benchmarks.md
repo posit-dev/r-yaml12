@@ -86,8 +86,6 @@ read_results <- lapply(docs, function(doc) {
 #> disabled.
 #> Warning: Some expressions had a GC in every iteration; so filtering is
 #> disabled.
-#> Warning: Some expressions had a GC in every iteration; so filtering is
-#> disabled.
 ```
 
 ### Read results summary
@@ -131,8 +129,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression file_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>     <dbl> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::r…       840 20.8µs   22µs    42245.    2.75KB     0    10000
-    #> 2 yaml::rea…       840 57.7µs 61.4µs    15211.   34.78KB     7.96  7641
+    #> 1 yaml12::r…       840 23.3µs 24.6µs    37799.    2.75KB     0    10000
+    #> 2 yaml::rea…       840 66.5µs 72.7µs    12896.   34.78KB     6.00  6446
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -141,8 +139,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression file_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>     <dbl> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::r…      1676 36.4µs 38.5µs    25613.        0B     0    10000
-    #> 2 yaml::rea…      1676   86µs 90.5µs    10351.    10.8KB     6.00  5174
+    #> 1 yaml12::r…      1676 41.8µs   44µs    22233.        0B     2.22 10000
+    #> 2 yaml::rea…      1676 97.8µs  103µs     9060.    10.8KB     6.00  4529
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -151,8 +149,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_…      3348  67.5µs  71.3µs    13568.        0B     4.00
-    #> 2 yaml::read_ya…      3348 140.8µs 146.4µs     6438.    13.7KB     6.00
+    #> 1 yaml12::read_…      3348  77.5µs  81.5µs    11988.        0B     2.00
+    #> 2 yaml::read_ya…      3348 161.6µs 172.6µs     5560.    13.7KB     4.00
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -161,8 +159,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  file_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>      <dbl> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::re…      6692 130µs  137µs     7148.        0B     2.00  3574
-    #> 2 yaml::read…      6692 249µs  259µs     3663.    19.3KB     6.00  1832
+    #> 1 yaml12::re…      6692 151µs  158µs     6172.        0B     2.00  3086
+    #> 2 yaml::read…      6692 288µs  304µs     3138.    19.3KB     6.00  1570
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -171,28 +169,28 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  file_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>      <dbl> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::re…     13380 258µs  269µs     3638.      304B     2.00  1819
-    #> 2 yaml::read…     13380 477µs  496µs     1928.    30.9KB     5.99   965
+    #> 1 yaml12::re…     13380 310µs  322µs     3045.      304B     2.00  1523
+    #> 2 yaml::read…     13380 550µs  575µs     1686.    30.9KB     4.00   844
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-8-6.png)
 
     #> # A tibble: 2 × 14
-    #>   expression  file_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
-    #>   <bch:expr>      <dbl> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::re…     26756 530µs  557µs     1768.      560B     2.00   884
-    #> 2 yaml::read…     26756 947µs  984µs      974.    69.4KB     5.99   488
-    #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
-    #> #   memory <list>, time <list>, gc <list>
+    #>   expression   file_size      min   median `itr/sec` mem_alloc `gc/sec`
+    #>   <bch:expr>       <dbl> <bch:tm> <bch:tm>     <dbl> <bch:byt>    <dbl>
+    #> 1 yaml12::rea…     26756 647.63µs 672.68µs     1466.      560B     2.00
+    #> 2 yaml::read_…     26756   1.09ms   1.12ms      858.    69.4KB     5.98
+    #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
+    #> #   result <list>, memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-8-7.png)
 
     #> # A tibble: 2 × 14
     #>   expression file_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>     <dbl> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::r…     53508  1.1ms 1.13ms      870.    1.05KB     2.00   435
-    #> 2 yaml::rea…     53508 1.95ms 2.01ms      460.  146.29KB     5.78   239
+    #> 1 yaml12::r…     53508 1.32ms 1.36ms      734.    1.05KB     0      367
+    #> 2 yaml::rea…     53508  2.2ms 2.27ms      423.  146.29KB     5.99   212
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -201,38 +199,38 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression file_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>     <dbl> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::r…    107012 2.13ms 2.18ms      454.    2.05KB     1.99   228
-    #> 2 yaml::rea…    107012 4.16ms 4.33ms      225.  300.09KB     3.98   113
+    #> 1 yaml12::r…    107012 2.68ms 2.72ms      362.    2.05KB     2.00   181
+    #> 2 yaml::rea…    107012 4.88ms 4.98ms      195.  300.09KB     3.99    98
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-8-9.png)
 
     #> # A tibble: 2 × 14
-    #>   expression      file_size    min  median `itr/sec` mem_alloc `gc/sec`
-    #>   <bch:expr>          <dbl> <bch:> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_y…    214020 4.21ms  4.31ms     229.     4.05KB     1.99
-    #> 2 yaml::read_yam…    214020 9.94ms 10.83ms      90.2  607.63KB     3.92
+    #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
+    #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
+    #> 1 yaml12::read_…    214020  5.08ms  5.36ms     179.     4.05KB     1.99
+    #> 2 yaml::read_ya…    214020 12.17ms 12.42ms      78.9  607.63KB     3.94
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-8-10.png)
 
     #> # A tibble: 2 × 14
-    #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
-    #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_…    428036  8.31ms  8.55ms     116.     8.05KB     1.99
-    #> 2 yaml::read_ya…    428036 26.77ms 30.65ms      32.4    1.19MB     1.90
-    #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
-    #> #   result <list>, memory <list>, time <list>, gc <list>
+    #>   expression file_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
+    #>   <bch:expr>     <dbl> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
+    #> 1 yaml12::r…    428036 10.2ms 10.5ms      94.0    8.05KB     1.96    48
+    #> 2 yaml::rea…    428036 33.7ms 34.2ms      28.9    1.19MB     1.93    15
+    #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
+    #> #   memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-8-11.png)
 
     #> # A tibble: 2 × 14
-    #>   expression      file_size    min  median `itr/sec` mem_alloc `gc/sec`
-    #>   <bch:expr>          <dbl> <bch:> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_y…    856068   17ms  17.8ms     54.2       16KB     3.87
-    #> 2 yaml::read_yam…    856068 97.3ms 102.5ms      9.55     2.4MB     1.91
+    #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
+    #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
+    #> 1 yaml12::read_…    856068  20.9ms  21.5ms     45.9       16KB     1.99
+    #> 2 yaml::read_ya…    856068 104.5ms 105.5ms      9.40     2.4MB     1.88
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -241,8 +239,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_…   1712132  38.3ms  39.5ms     24.7       32KB     1.90
-    #> 2 yaml::read_ya…   1712132 517.3ms 517.3ms      1.93     4.8MB     1.93
+    #> 1 yaml12::read_…   1712132  43.6ms  44.8ms     22.2       32KB     1.85
+    #> 2 yaml::read_ya…   1712132 438.6ms 448.3ms      2.23     4.8MB     1.12
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -251,8 +249,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_…   3424260 78.03ms 78.54ms    12.6        64KB    1.80 
-    #> 2 yaml::read_ya…   3424260   2.28s   2.28s     0.438     9.6MB    0.438
+    #> 1 yaml12::read_…   3424260 87.17ms 88.28ms    11.2        64KB    1.87 
+    #> 2 yaml::read_ya…   3424260   2.69s   2.69s     0.371     9.6MB    0.371
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -261,8 +259,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression     file_size     min  median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>         <dbl> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::read_…   6848516 155.2ms 168.9ms    5.97       128KB    2.99 
-    #> 2 yaml::read_ya…   6848516   13.3s   13.3s    0.0754    19.2MB    0.151
+    #> 1 yaml12::read_…   6848516 176.3ms 185.7ms    5.37       128KB    1.79 
+    #> 2 yaml::read_ya…   6848516   14.8s   14.8s    0.0676    19.2MB    0.135
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -271,8 +269,8 @@ invisible(lapply(read_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression   file_size      min   median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>       <dbl> <bch:tm> <bch:tm>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::rea…  13697028 320.69ms 367.03ms    2.72       256KB   4.09  
-    #> 2 yaml::read_…  13697028    1.03m    1.03m    0.0162    38.4MB   0.0974
+    #> 1 yaml12::rea…  13697028 351.13ms 391.38ms    2.56       256KB   3.83  
+    #> 2 yaml::read_…  13697028    1.05m    1.05m    0.0159    38.4MB   0.0794
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -336,8 +334,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 3360 by… 11.7µs 12.1µs    81151.    3.02KB     0    10000
-    #> 2 yaml::writ… 3360 by… 33.9µs 36.4µs    25675.   33.68KB     5.14 10000
+    #> 1 yaml12::wr… 3360 by… 13.1µs 13.4µs    72225.    3.02KB     0    10000
+    #> 2 yaml::writ… 3360 by… 41.3µs 44.3µs    21047.   33.68KB     6.31 10000
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -346,8 +344,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 6672 by… 17.9µs 18.6µs    53142.        0B     0    10000
-    #> 2 yaml::writ… 6672 by…   46µs 49.9µs    18653.    1.56KB     6.00  9322
+    #> 1 yaml12::wr… 6672 by… 20.8µs 21.2µs    46632.        0B     0    10000
+    #> 2 yaml::writ… 6672 by… 57.6µs 61.3µs    15273.    1.56KB     6.00  7634
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -356,8 +354,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 13296 b…   31µs 32.1µs    30784.        0B     0    10000
-    #> 2 yaml::writ… 13296 b… 73.4µs 77.8µs    12017.    3.07KB     6.00  6007
+    #> 1 yaml12::wr… 13296 b… 36.3µs 37.1µs    26715.        0B     0    10000
+    #> 2 yaml::writ… 13296 b… 88.7µs 94.3µs     9974.    3.07KB     6.00  4986
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -366,8 +364,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression      obj_size     min  median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>      <objct_> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::write_… 26544 b…  56.2µs  58.4µs    16945.        0B     0   
-    #> 2 yaml::write_ya… 26544 b… 125.8µs 132.7µs     7046.    6.09KB     6.00
+    #> 1 yaml12::write_… 26544 b…  67.8µs  69.3µs    14239.        0B     0   
+    #> 2 yaml::write_ya… 26544 b…   151µs 159.9µs     5933.    6.09KB     6.00
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -376,8 +374,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression   obj_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>   <objct_> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wri… 53040 b… 106µs  113µs     8750.        0B     0     4374
-    #> 2 yaml::write… 53040 b… 224µs  244µs     3906.    12.1KB     4.00  1953
+    #> 1 yaml12::wri… 53040 b… 129µs  133µs     7353.        0B     2.00  3676
+    #> 2 yaml::write… 53040 b… 280µs  299µs     3192.    12.1KB     6.00  1596
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -386,38 +384,38 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression   obj_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>   <objct_> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wri… 106032 … 212µs  221µs     4494.        0B     0     2247
-    #> 2 yaml::write… 106032 … 437µs  467µs     1874.    24.2KB     6.00   937
+    #> 1 yaml12::wri… 106032 … 255µs  262µs     3780.        0B     0     1890
+    #> 2 yaml::write… 106032 … 541µs  569µs     1695.    24.2KB     6.00   848
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-12-7.png)
 
     #> # A tibble: 2 × 14
-    #>   expression   obj_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
-    #>   <bch:expr>   <objct_> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wri… 212016 … 435µs  454µs     2193.        0B     0     1097
-    #> 2 yaml::write… 212016 … 871µs  936µs     1000.    48.3KB     4.00   500
-    #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
-    #> #   memory <list>, time <list>, gc <list>
+    #>   expression    obj_size      min   median `itr/sec` mem_alloc `gc/sec`
+    #>   <bch:expr>    <objct_> <bch:tm> <bch:tm>     <dbl> <bch:byt>    <dbl>
+    #> 1 yaml12::writ… 212016 … 512.26µs 530.35µs     1878.        0B     0   
+    #> 2 yaml::write_… 212016 …   1.07ms   1.11ms      834.    48.3KB     5.98
+    #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
+    #> #   result <list>, memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-12-8.png)
 
     #> # A tibble: 2 × 14
-    #>   expression    obj_size      min   median `itr/sec` mem_alloc `gc/sec`
-    #>   <bch:expr>    <objct_> <bch:tm> <bch:tm>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::writ… 423984 … 870.82µs  905.9µs     1099.        0B     0   
-    #> 2 yaml::write_… 423984 …   1.77ms   1.84ms      495.    96.6KB     5.99
-    #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
-    #> #   result <list>, memory <list>, time <list>, gc <list>
+    #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
+    #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
+    #> 1 yaml12::wr… 423984 … 1.04ms 1.07ms      932.        0B     0      467
+    #> 2 yaml::writ… 423984 … 2.12ms 2.19ms      430.    96.6KB     3.99   216
+    #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
+    #> #   memory <list>, time <list>, gc <list>
 
 ![](benchmarks_files/figure-html/unnamed-chunk-12-9.png)
 
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 847920 … 1.75ms 1.81ms      550.        0B     0      276
-    #> 2 yaml::writ… 847920 … 3.56ms 3.69ms      253.     193KB     3.99   127
+    #> 1 yaml12::wr… 847920 … 2.08ms 2.12ms      470.        0B     0      236
+    #> 2 yaml::writ… 847920 … 4.22ms 4.36ms      213.     193KB     5.97   107
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -426,8 +424,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 1695792… 3.59ms 3.65ms      273.        0B     0      137
-    #> 2 yaml::writ… 1695792…  7.2ms 7.45ms      126.     386KB     5.89    64
+    #> 1 yaml12::wr… 1695792… 4.12ms 4.17ms      239.        0B     0      120
+    #> 2 yaml::writ… 1695792… 8.42ms 8.69ms      107.     386KB     5.95    54
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -436,8 +434,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression      obj_size     min  median `itr/sec` mem_alloc `gc/sec`
     #>   <bch:expr>      <objct_> <bch:t> <bch:t>     <dbl> <bch:byt>    <dbl>
-    #> 1 yaml12::write_… 3391536…  7.12ms  7.31ms     136.         0B     0   
-    #> 2 yaml::write_ya… 3391536… 14.42ms 15.29ms      61.2     772KB     3.95
+    #> 1 yaml12::write_… 3391536…  8.25ms  8.36ms     119.         0B     0   
+    #> 2 yaml::write_ya… 3391536… 16.99ms 17.76ms      52.6     772KB     5.84
     #> # ℹ 7 more variables: n_itr <int>, n_gc <dbl>, total_time <bch:tm>,
     #> #   result <list>, memory <list>, time <list>, gc <list>
 
@@ -446,8 +444,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 6783024… 15.8ms 17.1ms      58.5        0B     0       30
-    #> 2 yaml::writ… 6783024… 28.9ms   30ms      31.5    1.51MB     3.93    16
+    #> 1 yaml12::wr… 6783024… 16.5ms 16.7ms      59.1        0B     0       30
+    #> 2 yaml::writ… 6783024… 34.4ms   35ms      26.8    1.51MB     5.74    14
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -456,8 +454,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size    min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch:> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 1356600… 32.2ms 33.5ms      29.8        0B     0       15
-    #> 2 yaml::writ… 1356600… 58.4ms 61.2ms      15.8    3.02MB     3.94     8
+    #> 1 yaml12::wr… 1356600… 34.3ms 34.8ms      27.9        0B     0       14
+    #> 2 yaml::writ… 1356600… 69.6ms 70.7ms      13.3    3.02MB     5.69     7
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -466,8 +464,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression  obj_size   min  median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>  <objct_> <bch> <bch:t>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wr… 2713195…  69ms  69.5ms     14.4         0B     0        8
-    #> 2 yaml::writ… 2713195… 119ms   127ms      7.92    6.03MB     3.96     4
+    #> 1 yaml12::wr… 2713195…  74ms  74.7ms     13.3         0B     0        7
+    #> 2 yaml::writ… 2713195… 141ms 150.6ms      6.73    6.03MB     5.04     4
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 
@@ -476,8 +474,8 @@ invisible(lapply(write_results, \(result) {
     #> # A tibble: 2 × 14
     #>   expression   obj_size   min median `itr/sec` mem_alloc `gc/sec` n_itr
     #>   <bch:expr>   <objct_> <bch> <bch:>     <dbl> <bch:byt>    <dbl> <int>
-    #> 1 yaml12::wri… 5426385… 153ms  154ms      6.50        0B     0        4
-    #> 2 yaml::write… 5426385… 234ms  236ms      4.24    12.1MB     4.24     3
+    #> 1 yaml12::wri… 5426385… 151ms  154ms      6.45        0B     0        4
+    #> 2 yaml::write… 5426385… 291ms  296ms      3.38    12.1MB     5.07     2
     #> # ℹ 6 more variables: n_gc <dbl>, total_time <bch:tm>, result <list>,
     #> #   memory <list>, time <list>, gc <list>
 

@@ -2,6 +2,62 @@
 
 ## yaml12 (development version)
 
+- [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  and
+  [`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  now error on duplicate mapping keys
+  ([\#33](https://github.com/posit-dev/r-yaml12/issues/33)). This
+  includes equivalent string keys such as `key` and `"key"`. Previously,
+  a repeated key could silently overwrite an earlier value.
+
+- [`format_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/format_yaml.md)
+  and
+  [`write_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/format_yaml.md)
+  now reject duplicate keys supplied through the `yaml_keys` attribute,
+  including equivalent tagged keys such as `!!str x` and `x`. They also
+  reject invalid scalar keys such as `!!int 1.0`. When a key is itself a
+  mapping, both readers and writers compare its entries in order.
+
+- Explicit scalar tags now take precedence over quoting. For example,
+  `!!int "1"` parses as the integer `1L`. Reading or writing a built-in
+  tag on the wrong kind of node, such as `!!int [1, 2]`, now raises an
+  error. A bare `!` now requests the default type without adding a
+  `yaml_tag` attribute. For example, `! 12` parses as the string `"12"`.
+
+- Handlers now match custom tags by their resolved names. For example,
+  `gizmo` matches `!<gizmo>`, and `tag:yaml.org,2002:set` matches both
+  `!!set` and `!<tag:yaml.org,2002:set>`. Without a handler, `yaml_tag`
+  now uses verbatim syntax when needed to preserve a custom tag on
+  output. For example, `!<!!null>` stays distinct from the built-in
+  `!!null`.
+
+- [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  and
+  [`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  now consistently convert signed 64-bit integers outside R’s
+  non-missing integer range to doubles. Previously, `-2147483648` became
+  `NA`, and large integers in sequences could overflow.
+
+- [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  and
+  [`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  now allow up to 256 block mappings and sequences to be open at once.
+  Alias expansion has separate limits of 100,000 added nodes across the
+  input stream and a nesting depth of 512.
+
+- [`format_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/format_yaml.md)
+  and
+  [`write_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/format_yaml.md)
+  quote strings containing a byte order mark (U+FEFF) so they round-trip
+  through the updated parser.
+
+- Switched to upstream Saphyr 0.5.0 and updated Savvy to 0.11.0. Source
+  installs now require Cargo and rustc 1.85 or newer.
+
+- Fixed Windows source builds with Rust 1.100 and newer
+  ([@yutannihilation](https://github.com/yutannihilation),
+  [\#41](https://github.com/posit-dev/r-yaml12/issues/41)).
+
 - Added a package-owned command for refreshing the complete locked Rust
   dependency snapshot. Its portable archive writer omits macOS metadata
   that can otherwise produce warnings when Windows extracts the vendored

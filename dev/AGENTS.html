@@ -62,8 +62,7 @@
 <li>Refresh Rust dependencies from the package root with <code>Rscript --vanilla tools/vendor-rust.R</code>. This package-owned workflow uses Cargo directly; binding generation and dependency vendoring are separate.</li>
 <li>Treat <code>src/rust/Cargo.lock</code>, <code>src/rust/vendor.tar.xz</code>, <code>src/rust/vendor-config.toml</code>, <code>inst/AUTHORS</code>, and <code>LICENSE.note</code> as one dependency snapshot.</li>
 <li>CRAN-style package builds are offline when <code>vendor.tar.xz</code> exists and <code>NOT_CRAN</code> is unset. Offline failures often mean stale vendor contents, missing crates, or a lockfile/vendor mismatch.</li>
-<li>
-<code>saphyr</code> uses <code>t-kalinowski/saphyr</code> branch <code>r-patched</code>; keep <code>vendor-config.toml</code> aligned.</li>
+<li>Keep <code>saphyr</code> and <code>saphyr-parser</code> on the same crates.io release.</li>
 <li>Rust: prefer borrowed <code>&amp;str</code> slices from the input buffer, allocate <code>String</code> only when needed, and inline format expressions like <code>"{foo}"</code>.</li>
 </ul></div>
 <div class="section level2">

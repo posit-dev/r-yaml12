@@ -3,7 +3,21 @@
 `format_yaml()` returns YAML as a character string. `write_yaml()`
 writes a YAML stream to a file or stdout and starts every document with
 a document start (`---`) marker. Both functions honor a `yaml_tag`
-attribute on values (see examples).
+attribute on values (see examples). Built-in tags must match the node
+kind. For example, `!!seq` requires a sequence.
+
+Mapping keys must be unique. Both functions check the keys supplied in
+the `yaml_keys` attribute, or the list names when that attribute is
+absent. Keys in `yaml_keys` must be distinct both before and after
+resolving tags. Numeric `-0` and `0` are equal even when both have
+`yaml_tag = "!!str"`. Use the strings `"-0.0"` and `"0.0"` to keep the
+two spellings distinct. As in
+[`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md),
+the order of entries matters when a key is itself a mapping.
+
+Tagged scalar keys must resolve to valid YAML values. For example, use
+the integer `1L` with `yaml_tag = "!!int"` since the double `1` would be
+written as `1.0`.
 
 Long single-line strings and multiline strings containing unindented,
 single-line paragraphs separated by exactly one blank line are
