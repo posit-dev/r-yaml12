@@ -20,6 +20,18 @@ NULL
 #' When a key is itself a mapping, Saphyr compares its entries in order.
 #' It treats `{x: 1, y: 2}` and `{y: 2, x: 1}` as distinct keys.
 #'
+#' @section Large integers:
+#' Quote large identifiers to preserve all their digits. Saphyr compares
+#' integer keys exactly within the signed 64-bit range. After that check,
+#' yaml12 converts integers outside R's non-missing integer range to doubles.
+#' Two distinct keys with absolute values above `2^53` can therefore appear
+#' identical in `yaml_keys`.
+#'
+#' Outside the signed 64-bit range, untagged decimal integers can round to
+#' the same double before Saphyr checks for duplicates. Untagged hexadecimal
+#' and octal integers outside this range remain strings. An explicit `!!int`
+#' tag on an out-of-range value causes an error.
+#'
 #' @section Nesting and alias limits:
 #' Saphyr allows up to 256 block mappings and sequences to be open at once.
 #' Flow collections (`[...]` and `{...}`) and sequences aligned with their
