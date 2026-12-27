@@ -1365,6 +1365,11 @@ test_that("format_yaml checks that core tags match the node kind", {
     format_yaml(structure(list(x = 1L), yaml_tag = "!<tag:yaml.org,2002:seq>")),
     "!!seq.*mapping"
   )
+  for (tag in c("!!%69nt", "!<tag:yaml.org,2002:%69nt>")) {
+    expect_error(format_yaml(structure(1:2, yaml_tag = tag)), "!!int.*sequence")
+  }
+  valid <- structure(1:2, yaml_tag = "!!%73eq")
+  expect_identical(parse_yaml(format_yaml(valid)), 1:2)
 })
 
 test_that("format_yaml round-trips mixed NA and empty names", {

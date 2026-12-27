@@ -322,7 +322,7 @@ fn wrap_unsupported(err: savvy::Error) -> savvy::Error {
 
 // A %TAG directive can split the URI anywhere. Only give Saphyr the core
 // handle for built-in tags. R handlers need the full name for all others.
-fn normalize_tag(tag: &mut Option<Cow<Tag>>, kind: &str) -> Fallible<()> {
+pub(crate) fn normalize_tag(tag: &mut Option<Cow<Tag>>, kind: &str) -> Fallible<()> {
     let Some(t) = tag else { return Ok(()) };
     let t = t.to_mut();
     t.suffix.insert_str(0, &t.handle);

@@ -3,7 +3,7 @@ use crate::r_ext;
 use crate::yaml_to_r::load_yaml_documents;
 use crate::{Fallible, YAML_PREFIX, api_other};
 use saphyr::{Mapping, Scalar, Tag, Yaml};
-use saphyr_parser::Parser;
+use saphyr_parser::{Event, Parser};
 use savvy::{
     IntegerSexp, ListSexp, LogicalSexp, NotAvailableValue, RealSexp, Sexp, StringSexp, TypedSexp,
 };
@@ -297,25 +297,27 @@ fn apply_tag_if_present(robj: &Sexp, node: Yaml<'static>) -> Fallible<Yaml<'stat
     } else {
         format!("<{tag}>")
     };
-    // Core tags can be written as !!name or !<tag:yaml.org,2002:name>.
-    let core = suffix.strip_prefix('!').or_else(|| {
-        suffix
-            .strip_prefix('<')?
-            .strip_suffix('>')?
-            .strip_prefix(YAML_PREFIX)
-    });
-    if let Some(name) = core {
-        let kind = match node {
-            Yaml::Sequence(_) => "sequence",
-            Yaml::Mapping(_) => "mapping",
-            _ => "scalar",
-        };
-        crate::check_core_tag(name, kind)?;
-    }
     let tag = Tag {
         handle: "!".to_string(),
         suffix,
     };
+    let kind = match node {
+        Yaml::Sequence(_) => "sequence",
+        Yaml::Mapping(_) => "mapping",
+        _ => "scalar",
+    };
+    if let Some(name) = tag.suffix.strip_prefix('!').filter(|s| !s.contains('%')) {
+        crate::check_core_tag(name, kind)?;
+    } else if tag.suffix.starts_with(['!', '<']) {
+        // Let Saphyr resolve verbatim and escaped tags. A tag alone is
+        // an empty scalar, so check its resolved name against the real node.
+        for item in Parser::new_from_str(&tag.to_string()) {
+            let (event, _) = item.map_err(|err| api_other(format!("Invalid YAML tag: {err}")))?;
+            if let Event::Scalar(_, _, _, mut parsed) = event {
+                crate::yaml_to_r::normalize_tag(&mut parsed, kind)?;
+            }
+        }
+    }
     Ok(Yaml::Tagged(Cow::Owned(tag), Box::new(node)))
 }
 
