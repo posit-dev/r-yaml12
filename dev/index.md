@@ -86,8 +86,12 @@ stopifnot(identical(docs_in, docs_out))
 
 ### Tag handlers
 
-Handlers let you opt into custom behavior for tagged nodes while keeping
-the default parser strict and safe.
+Use `handlers` to tell
+[`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+and
+[`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+how to convert tagged values. The `!upper` handler below converts
+strings to uppercase, and the `!expr` handler evaluates an R expression.
 
 ``` r
 
@@ -101,23 +105,22 @@ handlers <- list(
   "!upper" = toupper
 )
 
-parse_yaml(yaml, handlers = handlers)
-#> [[1]]
-#> [1] "RUST" "R"   
-#> 
-#> [[2]]
-#> [1] 42
+str(parse_yaml(yaml, handlers = handlers))
+#> List of 2
+#>  $ : chr [1:2] "RUST" "R"
+#>  $ : num 42
 ```
 
-Handlers also work with built-in scalar types. To keep all the digits of
-an unquoted integer, use `identity` as the `!!int` handler.
+Handlers also work when yaml12 infers the tag. The unquoted ID below
+would lose precision as an R double. The `!!int` handler receives the
+original text, so `identity` preserves every digit.
 
 ``` r
 
 handlers <- list("!!int" = identity)
-parse_yaml("id: 9007199254740993", handlers = handlers)
-#> $id
-#> [1] "9007199254740993"
+str(parse_yaml("id: 9007199254740993", handlers = handlers))
+#> List of 1
+#>  $ id: chr "9007199254740993"
 ```
 
 ### Non-string mapping keys

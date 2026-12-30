@@ -131,10 +131,9 @@ dput(parse_yaml("foo: [1, 2, 3]"))
 
 # Keep every digit of an unquoted identifier.
 handlers <- list("!!int" = identity)
-parse_yaml("id: 9007199254740993", handlers = handlers)
-#> $id
-#> [1] "9007199254740993"
-#> 
+str(parse_yaml("id: 9007199254740993", handlers = handlers))
+#> List of 1
+#>  $ id: chr "9007199254740993"
 
 # homogeneous sequences simplify by default.
 # YAML null maps to NA in otherwise homogeneous sequences.

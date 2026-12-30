@@ -224,7 +224,10 @@ sequence containing handled scalars becomes an R list.</p>
 <code>16</code> and <code>0x10</code> are the same integer key. With an
 integer handler, their different spellings let you keep both.</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">keys</span> <span class="op">&lt;-</span> <span class="st">"16: first\n0x10: second"</span></span>
+<code class="sourceCode R"><span><span class="va">keys</span> <span class="op">&lt;-</span> <span class="st">"</span></span>
+<span><span class="st">16: first</span></span>
+<span><span class="st">0x10: second</span></span>
+<span><span class="st">"</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="va">keys</span>, handlers <span class="op">=</span> <span class="va">integers</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] "16"   "0x10"</span></span></code></pre></div>
 <p>The keys <code>16</code> and <code>!!int "16"</code> still count as

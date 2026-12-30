@@ -184,7 +184,10 @@ spellings let you keep both.
 
 ``` r
 
-keys <- "16: first\n0x10: second"
+keys <- "
+16: first
+0x10: second
+"
 names(parse_yaml(keys, handlers = integers))
 #> [1] "16"   "0x10"
 ```
