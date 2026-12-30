@@ -198,7 +198,8 @@ fn check_tagged_keys(mapping: &Mapping) -> Fallible<()> {
     YamlEmitter::new(&mut text)
         .dump_docs(mapping.keys())
         .map_err(|err| api_other(err.to_string()))?;
-    let keys = load_yaml_documents(Parser::new_from_str(&text), true)?;
+    let handlers = Default::default();
+    let keys = load_yaml_documents(Parser::new_from_str(&text), true, &handlers)?;
     let mut seen = HashSet::with_capacity(keys.len());
     for (i, key) in keys.into_iter().enumerate() {
         if !seen.insert(key) {

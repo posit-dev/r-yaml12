@@ -409,6 +409,81 @@ test_that("parse_yaml matches handlers by resolved tag name", {
   )
 })
 
+test_that("scalar handlers receive decoded text for implicit and explicit tags", {
+  handlers <- list(
+    "!!int" = function(x) paste0("i", x),
+    "!!float" = identity,
+    "!!bool" = identity,
+    "!!null" = identity,
+    "!!str" = toupper,
+    int = identity
+  )
+  yaml <- c(
+    'key: [+0016, !!int "\\x31\\x36", 1.20, True, ~, "16", ! true, !<int> abc]',
+    "empty:"
+  )
+  expect_identical(
+    parse_yaml(yaml, handlers = handlers),
+    list(
+      KEY = list("i+0016", "i16", "1.20", "True", "~", "16", "TRUE", "abc"),
+      EMPTY = ""
+    )
+  )
+  expect_identical(parse_yaml("!!int abc", handlers = handlers), "iabc")
+  expect_identical(
+    parse_yaml("!<!!int> 16", handlers = handlers),
+    structure("16", yaml_tag = "!<!!int>")
+  )
+  expect_error(parse_yaml("!!int [1]", handlers = handlers), "!!int.*sequence")
+})
+
+test_that("read_yaml can preserve integers beyond the signed 64-bit range", {
+  path <- withr::local_tempfile()
+  id <- "170141183460469231731687303715884105727"
+  keys <- c("9223372036854775808", "9223372036854775809")
+  writeLines(paste0(keys, ": ", c(paste("&id !!int", id), "*id")), path)
+  handlers <- list("!!int" = identity)
+  expect_identical(
+    read_yaml(path, handlers = handlers),
+    setNames(list(id, id), keys)
+  )
+  expect_identical(
+    parse_yaml("[0xffffffffffffffff, 0o20, -42]", handlers = handlers),
+    list("0xffffffffffffffff", "0o20", "-42")
+  )
+})
+
+test_that("only an integer handler overrides Saphyr's integer range", {
+  handlers <- list(
+    "tag:yaml.org,2002:float" = identity,
+    "tag:yaml.org,2002:str" = toupper
+  )
+  expect_identical(
+    parse_yaml(
+      "[9223372036854775808, 0xffffffffffffffff, 1]",
+      handlers = handlers
+    ),
+    list("9223372036854775808", "0XFFFFFFFFFFFFFFFF", 1L)
+  )
+})
+
+test_that("handled keys compare by type and text before handlers run", {
+  handlers <- list("tag:yaml.org,2002:int" = stop)
+  expect_error(
+    parse_yaml('16: a\n!!int "16": b', handlers = handlers),
+    "duplicated key in mapping"
+  )
+  expect_error(
+    parse_yaml("true: a\nTRUE: b", handlers = handlers),
+    "duplicated key in mapping"
+  )
+
+  handlers <- list("tag:yaml.org,2002:int" = identity)
+  x <- parse_yaml('16: a\n0x10: b\n"16": c', handlers = handlers)
+  expect_identical(x, list("16" = "a", "0x10" = "b", "16" = "c"))
+  expect_error(format_yaml(x), "Duplicate mapping key")
+})
+
 test_that("parse_yaml applies handlers to tagged mapping keys", {
   handlers <- list(
     "!upper" = function(x) toupper(x)
@@ -514,6 +589,8 @@ test_that("parse_yaml errors on duplicate handler names", {
     parse_yaml("value: !dup 1", handlers = dup_handlers),
     "Duplicate handler `!dup`"
   )
+  aliases <- list("tag:yaml.org,2002:int" = identity, "!!int" = as.integer)
+  expect_error(parse_yaml("1", handlers = aliases), "Duplicate handler `!!int`")
 })
 
 test_that("parse_yaml validates handlers argument", {

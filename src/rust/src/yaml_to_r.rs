@@ -9,16 +9,17 @@ use savvy::{
 };
 use std::{borrow::Cow, fs, mem};
 
-fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry<'_>) -> Fallible<Sexp> {
+fn yaml_to_robj(node: &mut Yaml, simplify: bool, handlers: &HandlerRegistry) -> Fallible<Sexp> {
     match node {
         Yaml::Value(scalar) => scalar_to_robj(scalar),
         Yaml::Tagged(tag, inner) => convert_tagged(tag, inner, simplify, handlers),
         Yaml::Sequence(seq) => sequence_to_robj(seq, simplify, handlers),
         Yaml::Mapping(map) => mapping_to_robj(map, simplify, handlers),
         Yaml::BadValue => Err(api_other("Encountered an invalid YAML scalar value")),
-        Yaml::Alias(_) | Yaml::Representation(..) => {
-            unreachable!("Saphyr resolves aliases and scalars during loading")
+        Yaml::Representation(text, _, Some(tag)) => {
+            r_ext::call1(&handlers[tag.as_ref()], r_ext::string_scalar(text)?)
         }
+        Yaml::Alias(_) | Yaml::Representation(..) => unreachable!("unexpected unresolved node"),
     }
 }
 
@@ -58,7 +59,7 @@ fn prepare_list_element(
     index: usize,
     length: usize,
     simplify: bool,
-    handlers: &HandlerRegistry<'_>,
+    handlers: &HandlerRegistry,
     target: &mut Option<OwnedListSexp>,
 ) -> Fallible<bool> {
     if matches!(node, Yaml::Value(_)) {
@@ -85,7 +86,7 @@ fn prepared_list_element<'a>(node: &'a Yaml<'_>) -> Fallible<r_ext::ListElement<
 fn materialize_node_list(
     nodes: &mut [Yaml],
     simplify: bool,
-    handlers: &HandlerRegistry<'_>,
+    handlers: &HandlerRegistry,
 ) -> Fallible<Sexp> {
     let length = nodes.len();
     let mut target = None;
@@ -109,7 +110,7 @@ fn materialize_node_list(
 fn sequence_to_robj(
     seq: &mut [Yaml],
     simplify: bool,
-    handlers: &HandlerRegistry<'_>,
+    handlers: &HandlerRegistry,
 ) -> Fallible<Sexp> {
     if !simplify {
         return materialize_node_list(seq, simplify, handlers);
@@ -198,7 +199,7 @@ enum PreparedKey<'input> {
 fn mapping_to_robj(
     map: &mut Mapping,
     simplify: bool,
-    handlers: &HandlerRegistry<'_>,
+    handlers: &HandlerRegistry,
 ) -> Fallible<Sexp> {
     let len = map.len();
 
@@ -207,18 +208,13 @@ fn mapping_to_robj(
 
     // Resolve keys while consuming the mapping to avoid cloning them.
     for (i, (mut key, mut value)) in mem::take(map).into_iter().enumerate() {
-        // If the key is tagged and a handler exists, apply it to the key itself.
+        // Apply handlers to keys just as we do for values.
         // Keep the handled value alive so we can borrow its string data when
         // constructing R names without allocating.
-        let key = if let Yaml::Tagged(tag, node) = &mut key {
-            if let Some(handler) = handlers.get(tag.suffix.as_str()) {
-                let value = yaml_to_robj(node.as_mut(), simplify, handlers)?;
-                let value = PreservedSexp::new(r_ext::call1(handler, value)?);
-                let name = name_if_bare_string(&value.value())?;
-                PreparedKey::Handled { name, value }
-            } else {
-                PreparedKey::Yaml(key)
-            }
+        let key = if key.get_tag().is_some_and(|tag| handlers.contains_key(tag)) {
+            let value = PreservedSexp::new(yaml_to_robj(&mut key, simplify, handlers)?);
+            let name = name_if_bare_string(&value.value())?;
+            PreparedKey::Handled { name, value }
         } else {
             PreparedKey::Yaml(key)
         };
@@ -299,10 +295,10 @@ fn convert_tagged(
     tag: &Tag,
     node: &mut Yaml,
     simplify: bool,
-    handlers: &HandlerRegistry<'_>,
+    handlers: &HandlerRegistry,
 ) -> Fallible<Sexp> {
     let value = yaml_to_robj(node, simplify, handlers)?;
-    if let Some(handler) = handlers.get(tag.suffix.as_str()) {
+    if let Some(handler) = handlers.get(tag) {
         return r_ext::call1(handler, value);
     }
 
@@ -366,18 +362,67 @@ pub(crate) fn normalize_tag(tag: &mut Option<Cow<Tag>>, kind: &str) -> Fallible<
     Ok(())
 }
 
-pub(crate) fn load_yaml_documents(
-    parser: Parser<'_, impl Input>,
+// Let an integer handler see every digit, even beyond Saphyr's i64 range.
+fn is_integer(s: &str) -> bool {
+    let (digits, radix) = if let Some(hex) = s.strip_prefix("0x") {
+        (hex, 16)
+    } else if let Some(octal) = s.strip_prefix("0o") {
+        (octal, 8)
+    } else {
+        (s.strip_prefix(['+', '-']).unwrap_or(s), 10)
+    };
+    !digits.is_empty() && digits.chars().all(|c| c.is_digit(radix))
+}
+
+fn implicit_scalar_kind(s: &str, style: ScalarStyle, wide_ints: bool) -> &'static str {
+    if wide_ints && style == ScalarStyle::Plain && is_integer(s) {
+        return "int";
+    }
+    let scalar = Scalar::parse_from_cow_and_metadata(Cow::Borrowed(s), style, None)
+        .expect("untagged scalars always resolve");
+    match scalar {
+        Scalar::String(_) => "str",
+        Scalar::Null => "null",
+        Scalar::Boolean(_) => "bool",
+        Scalar::FloatingPoint(_) => "float",
+        Scalar::Integer(_) => "int",
+    }
+}
+
+pub(crate) fn load_yaml_documents<'a>(
+    parser: Parser<'a, impl Input>,
     multi: bool,
-) -> Fallible<Vec<Yaml<'_>>> {
+    handlers: &'a HandlerRegistry,
+) -> Fallible<Vec<Yaml<'a>>> {
+    let tags: Vec<_> = handlers
+        .keys()
+        .filter(|t| t.is_yaml_core_schema())
+        .collect();
+    let wide_ints = tags.iter().any(|t| t.suffix == "int");
     let mut loader = YamlLoader::default();
     for item in parser {
         let (mut event, span) =
             item.map_err(|err| api_other(format!("YAML parse error: {err}")))?;
+        let mut keep_text = false;
         match &mut event {
-            Event::Scalar(value, style, _, tag @ Some(_)) => {
-                normalize_tag(tag, "scalar")?;
-                if let Some(core) = tag.as_ref().filter(|t| t.is_yaml_core_schema()) {
+            Event::Scalar(value, style, _, tag) if tag.is_some() || !tags.is_empty() => {
+                if tag.is_some() {
+                    normalize_tag(tag, "scalar")?;
+                    // Preserve text for bare ! and custom tags.
+                    *style = ScalarStyle::SingleQuoted;
+                }
+                let kind = match tag.as_deref() {
+                    Some(t) if t.is_yaml_core_schema() => Some(t.suffix.as_str()),
+                    Some(_) => None,
+                    None => Some(implicit_scalar_kind(value, *style, wide_ints)),
+                };
+                if let Some(&t) = kind.and_then(|k| tags.iter().find(|t| t.suffix == k)) {
+                    // Saphyr compares representations by text, style and tag.
+                    // Give 16 and !!int "16" the same style and tag.
+                    *tag = Some(Cow::Borrowed(t));
+                    *style = ScalarStyle::Plain;
+                    keep_text = true;
+                } else if let Some(core) = tag.as_ref().filter(|t| t.is_yaml_core_schema()) {
                     // Explicit tags take precedence over quoting (e.g. !!int "1").
                     *style = ScalarStyle::Plain;
                     // Invalid scalars become BadValue, which would compare equal.
@@ -388,9 +433,6 @@ pub(crate) fn load_yaml_documents(
                             "Unsupported YAML: Encountered an invalid YAML scalar value",
                         ));
                     }
-                } else {
-                    // Preserve text for bare ! and custom handlers, even for !tag 123.
-                    *style = ScalarStyle::SingleQuoted;
                 }
             }
             Event::SequenceStart(_, tag @ Some(_)) => normalize_tag(tag, "sequence")?,
@@ -398,6 +440,7 @@ pub(crate) fn load_yaml_documents(
             _ => {}
         }
         let done = !multi && matches!(event, Event::DocumentEnd);
+        loader.early_parse(!keep_text);
         loader.on_event(event, span);
         if let Some(err) = loader.error() {
             return Err(api_other(format!("YAML parse error: {err}")));
@@ -424,12 +467,12 @@ pub(crate) fn parse_yaml_impl(
             if first.is_na() {
                 return Err(api_other("`text` must not contain NA strings"));
             }
-            let docs = load_yaml_documents(Parser::new_from_str(first), multi)?;
+            let docs = load_yaml_documents(Parser::new_from_str(first), multi, handlers)?;
             docs_to_robj(docs, multi, simplify, handlers)
         }
         _ => {
             let joined_iter = joined_lines_iter(&text)?;
-            let docs = load_yaml_documents(Parser::new_from_iter(joined_iter), multi)?;
+            let docs = load_yaml_documents(Parser::new_from_iter(joined_iter), multi, handlers)?;
             docs_to_robj(docs, multi, simplify, handlers)
         }
     }
@@ -439,7 +482,7 @@ fn docs_to_robj(
     mut docs: Vec<Yaml<'_>>,
     multi: bool,
     simplify: bool,
-    handlers: &HandlerRegistry<'_>,
+    handlers: &HandlerRegistry,
 ) -> Fallible<Sexp> {
     if multi {
         materialize_node_list(&mut docs, simplify, handlers).map_err(wrap_unsupported)
@@ -476,6 +519,6 @@ pub(crate) fn read_yaml_impl(
 
     let contents = fs::read_to_string(path)
         .map_err(|err| api_other(format!("Failed to read `{path}`: {err}")))?;
-    let docs = load_yaml_documents(Parser::new_from_str(&contents), multi)?;
+    let docs = load_yaml_documents(Parser::new_from_str(&contents), multi, handlers)?;
     docs_to_robj(docs, multi, simplify, handlers)
 }

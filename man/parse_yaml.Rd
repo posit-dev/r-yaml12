@@ -18,9 +18,10 @@ stream.}
 \item{simplify}{When \code{FALSE}, keep YAML sequences as R lists instead of
 simplifying to atomic vectors.}
 
-\item{handlers}{Named list of R functions that transform values with
-matching custom tags. Use the resolved tag name. For example,
-\code{list(gizmo = toupper)} transforms \verb{!<gizmo> foo} into \code{"FOO"}.}
+\item{handlers}{Named list of R functions for built-in scalar types or
+custom tags. Use a built-in scalar shorthand such as \code{!!int} or the
+resolved tag name. For example, \code{list(gizmo = toupper)} transforms
+\verb{!<gizmo> foo} into \code{"FOO"}.}
 
 \item{path}{Scalar string path to a YAML file. Tilde prefixes (\code{~}) are
 expanded as by \code{\link[base:path.expand]{base::path.expand()}}.}
@@ -45,13 +46,39 @@ For example, \code{!!int [1, 2]} is an error because \verb{[1, 2]}
 is a sequence. Mappings with keys that are not all simple scalar strings
 are returned as a named list with a \code{yaml_keys} attribute.
 }
+\section{Scalar handlers}{
+
+The handler names \code{!!int}, \code{!!float}, \code{!!bool}, \code{!!null}, and \code{!!str} are
+reserved for built-in scalar types. You can also use the full tag name,
+e.g. \verb{tag:yaml.org,2002:int} for \code{!!int}. Registering both spellings for
+the same type is an error. A bare name like \code{int} matches the custom tag
+\verb{!<int>}.
+
+Handlers apply to both keys and values, whether the tag is implicit
+or explicit. A \code{!!str} handler also sees ordinary mapping names.
+
+The handler receives a single string after YAML quoting and escapes
+have been decoded. For example, \code{+0016} and \verb{!!int "+0016"} both pass
+\code{"+0016"} to the integer handler. An untagged \code{"16"} goes to the
+string handler if one is registered. For an explicit tag, the handler
+decides whether the text is valid, so even \verb{!!int abc} passes \code{"abc"}
+to the integer handler.
+Sequences containing handled scalars are returned as lists.
+}
+
 \section{Duplicate mapping keys}{
 
 \code{parse_yaml()} and \code{read_yaml()} throw an error if a key occurs more than
-once in the same mapping. Keys are compared after YAML type resolution
-and before R handlers run. For example, \code{key} and \code{"key"} are the same
-string key. Both \code{1} and \verb{!!int "1"} are integer keys, distinct from the
-string key \code{"1"}.
+once in the same mapping. Keys are compared before R handlers run.
+By default, keys are compared by value. For example, \code{key} and \code{"key"}
+are the same string key. Both \code{1} and \verb{!!int "1"} are integer keys,
+distinct from the string key \code{"1"}.
+
+For types with a handler, keys are compared by tag and decoded text.
+With an integer handler, \code{16} and \code{0x10} are distinct, while \code{16} and
+\verb{!!int "16"} still count as duplicates. If a handler turns distinct keys
+into the same R key, both entries are kept. Resolve any duplicates
+before calling \code{\link[=format_yaml]{format_yaml()}} or \code{\link[=write_yaml]{write_yaml()}}.
 
 When a key is itself a mapping, Saphyr compares its entries in order.
 It treats \verb{\{x: 1, y: 2\}} and \verb{\{y: 2, x: 1\}} as distinct keys.
@@ -59,8 +86,12 @@ It treats \verb{\{x: 1, y: 2\}} and \verb{\{y: 2, x: 1\}} as distinct keys.
 
 \section{Large integers}{
 
-Quote large identifiers to preserve all their digits. Saphyr compares
-integer keys exactly within the signed 64-bit range. After that check,
+To preserve all digits, quote large identifiers or use an integer
+handler. An integer handler receives decimal, hexadecimal (\verb{0x}) and
+octal (\verb{0o}) integers even outside the signed 64-bit range.
+
+By default, Saphyr compares integer keys exactly within the signed
+64-bit range. After that check,
 yaml12 converts integers outside R's non-missing integer range to doubles.
 Two distinct keys with absolute values above \code{2^53} can therefore appear
 identical in \code{yaml_keys}.
@@ -84,6 +115,10 @@ causes an error. The root of each document is at level one.
 
 \examples{
 dput(parse_yaml("foo: [1, 2, 3]"))
+
+# Keep every digit of an unquoted identifier.
+handlers <- list("!!int" = identity)
+parse_yaml("id: 9007199254740993", handlers = handlers)
 
 # homogeneous sequences simplify by default.
 # YAML null maps to NA in otherwise homogeneous sequences.
