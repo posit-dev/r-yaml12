@@ -96,7 +96,7 @@ NULL
 #'
 #' # Keep every digit of an unquoted identifier.
 #' handlers <- list("!!int" = identity)
-#' parse_yaml("id: 9007199254740993", handlers = handlers)
+#' str(parse_yaml("id: 9007199254740993", handlers = handlers))
 #'
 #' # homogeneous sequences simplify by default.
 #' # YAML null maps to NA in otherwise homogeneous sequences.

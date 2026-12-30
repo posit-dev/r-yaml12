@@ -164,7 +164,10 @@ Duplicate keys are checked before handlers run. Normally `16` and
 different spellings let you keep both.
 
 ```{r}
-keys <- "16: first\n0x10: second"
+keys <- "
+16: first
+0x10: second
+"
 names(parse_yaml(keys, handlers = integers))
 ```
 
