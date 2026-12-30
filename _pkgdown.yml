@@ -17,4 +17,5 @@ articles:
     contents:
       - yaml-2-minute-intro
       - yaml-tags-and-advanced-features
+      - articles/s7-convert
       - articles/benchmarks
