@@ -109,12 +109,13 @@ string, but leaves no <code>yaml_tag</code> attribute.</p>
 <div class="section level2">
 <h2 id="using-handlers-to-transform-tagged-nodes-while-parsing">Using handlers to transform tagged nodes while parsing<a class="anchor" aria-label="anchor" href="#using-handlers-to-transform-tagged-nodes-while-parsing"></a>
 </h2>
-<p><code><a href="../reference/parse_yaml.html">parse_yaml()</a></code> and <code><a href="../reference/parse_yaml.html">read_yaml()</a></code> accept
-<code>handlers</code>: a named list of functions whose names are YAML
-tag strings. Handlers run on any matching tagged node. For tagged
-scalars, the handler always receives a length-1 string; for tagged
-sequences or mappings, it receives an R vector representing that
-node.</p>
+<p><code><a href="../reference/parse_yaml.html">parse_yaml()</a></code> and <code><a href="../reference/parse_yaml.html">read_yaml()</a></code> accept a named
+list of functions in <code>handlers</code>. Use the resolved tag name
+or, for built-in scalar types, the shorthand <code>!!int</code>,
+<code>!!float</code>, <code>!!bool</code>, <code>!!null</code>, or
+<code>!!str</code>. A scalar handler receives a single string. For a
+sequence or mapping with a custom tag, the handler receives the
+corresponding R vector or list.</p>
 <p>Here is an example of using a handler to evaluate <code>!expr</code>
 nodes.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
@@ -178,13 +179,67 @@ with a named R list, potentially with a <code>yaml_keys</code> attribute
 <code>!expr</code> nodes) while keeping the default parser strict and
 safe.</p>
 <div class="section level3">
+<h3 id="keeping-large-integers-exact">Keeping large integers exact<a class="anchor" aria-label="anchor" href="#keeping-large-integers-exact"></a>
+</h3>
+<p>An unquoted integer can lose digits when converted to an R double. To
+keep the original digits, register an <code>!!int</code> handler. It
+works with or without an explicit tag in the YAML document.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">integers</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"!!int"</span> <span class="op">=</span> <span class="va">identity</span><span class="op">)</span></span>
+<span><span class="va">ids</span> <span class="op">&lt;-</span> <span class="st">"</span></span>
+<span><span class="st">first: 9007199254740993</span></span>
+<span><span class="st">second: !!int 170141183460469231731687303715884105727</span></span>
+<span><span class="st">"</span></span>
+<span><span class="va">parsed</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="va">ids</span>, handlers <span class="op">=</span> <span class="va">integers</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">parsed</span><span class="op">)</span></span>
+<span><span class="co">#&gt; List of 2</span></span>
+<span><span class="co">#&gt;  $ first : chr "9007199254740993"</span></span>
+<span><span class="co">#&gt;  $ second: chr "170141183460469231731687303715884105727"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="../reference/format_yaml.html">format_yaml</a></span><span class="op">(</span><span class="va">parsed</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; first: "9007199254740993"</span></span>
+<span><span class="co">#&gt; second: "170141183460469231731687303715884105727"</span></span></code></pre></div>
+<p>The handler name <code>!!int</code> is shorthand for
+<code>tag:yaml.org,2002:int</code>. Use either spelling for a given
+handler. The bare name <code>int</code> matches the custom tag
+<code>!&lt;int&gt;</code>.</p>
+<p>Use <code>identity</code> to keep the digits intact when writing the
+IDs back as YAML strings. For calculations,
+<code>bignum::biginteger</code> can read both IDs above. You can also
+use <code>bit64::as.integer64</code> to read the first ID.</p>
+<p>Check that your handler accepts the range and spelling of your data.
+It receives any sign, leading zeros and radix prefix. For example,
+<code>bignum</code> 0.3.2 returns <code>NA</code> for <code>+0016</code>
+because of the leading <code>+</code>, and <code>bit64</code> reserves
+<code>-9223372036854775808</code> for <code>NA</code>. With an explicit
+tag, the handler also decides whether the text is valid.</p>
+<p>Convert the results to decimal strings before writing them. For an
+<code>integer64</code> value <code>x</code>, use
+<code>as.character(x)</code>. Passing <code>x</code> directly to
+<code><a href="../reference/format_yaml.html">format_yaml()</a></code> or <code><a href="../reference/format_yaml.html">write_yaml()</a></code> writes the
+underlying double. For a <code>biginteger</code> value, use
+<code>format(x, notation = "dec")</code>.</p>
+<p>The handler runs once per matching scalar, including mapping keys. A
+sequence containing handled scalars becomes an R list.</p>
+<p>Duplicate keys are checked before handlers run. Normally
+<code>16</code> and <code>0x10</code> are the same integer key. With an
+integer handler, their different spellings let you keep both.</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">keys</span> <span class="op">&lt;-</span> <span class="st">"16: first\n0x10: second"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="va">keys</span>, handlers <span class="op">=</span> <span class="va">integers</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "16"   "0x10"</span></span></code></pre></div>
+<p>The keys <code>16</code> and <code>!!int "16"</code> still count as
+duplicates because they have the same type and decoded text. If your
+handler converts two distinct keys to the same R value, both entries
+survive. Resolve duplicates before writing the result back to YAML.</p>
+</div>
+<div class="section level3">
 <h3 id="post-process-tags-yourself">Post-process tags yourself<a class="anchor" aria-label="anchor" href="#post-process-tags-yourself"></a>
 </h3>
 <p>If you want more control, you can parse first without
 <code>handlers</code> and then walk the result yourself. For example,
 you can process <code>!expr</code>-tagged scalars yourself by walking
 the yaml nodes simply like this:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">eval_yaml_expr_nodes</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">is.list</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">eval_yaml_expr_nodes</span><span class="op">)</span></span>
@@ -208,24 +263,24 @@ the yaml nodes simply like this:</p>
 arbitrary YAML node can be a key: including other scalar types,
 sequences, and even other mappings. For example, this is valid YAML even
 though the key is a boolean:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">true</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">true</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div>
 <p>When <em>yaml12</em> sees a mapping key that is not a untagged string
 scalar, it keeps the original keys in a <code>yaml_keys</code> attribute
 next to the values:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"true: true"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; structure(list(TRUE), names = "", yaml_keys = list(TRUE))</span></span></code></pre></div>
 <p>For complex key values, YAML uses the explicit mapping-key indicator
 <code>?</code>. A line starting with ? introduces the key node (of any
 type) of a mapping, and the following line that starts with
 <code>:</code> holds its value:</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="kw">?</span><span class="at"> </span><span class="kw">[</span><span class="at">a</span><span class="kw">,</span><span class="at"> b</span><span class="kw">]</span></span>
-<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="kw">:</span><span class="at"> value with a sequence key</span></span>
-<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a><span class="kw">?</span><span class="at"> </span><span class="kw">{</span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span><span class="kw">,</span><span class="at"> </span><span class="fu">y</span><span class="kw">:</span><span class="at"> </span><span class="dv">2</span><span class="kw">}</span></span>
-<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a><span class="kw">:</span><span class="at"> value with a mapping key</span></span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="kw">?</span><span class="at"> </span><span class="kw">[</span><span class="at">a</span><span class="kw">,</span><span class="at"> b</span><span class="kw">]</span></span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="kw">:</span><span class="at"> value with a sequence key</span></span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="kw">?</span><span class="at"> </span><span class="kw">{</span><span class="fu">x</span><span class="kw">:</span><span class="at"> </span><span class="dv">1</span><span class="kw">,</span><span class="at"> </span><span class="fu">y</span><span class="kw">:</span><span class="at"> </span><span class="dv">2</span><span class="kw">}</span></span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="kw">:</span><span class="at"> value with a mapping key</span></span></code></pre></div>
 <p>In yaml12 you can see those keys via the <code>yaml_keys</code>
 attribute:</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">yaml</span> <span class="op">&lt;-</span> <span class="st">"</span></span>
 <span><span class="st">true: true</span></span>
 <span><span class="st">? [a, b]</span></span>
@@ -252,7 +307,7 @@ attribute:</p>
 turn tagged keys into friendly R names before <code>yaml_keys</code>
 needs to be attached. If all the mapping keys resolve to bare scalar
 strings, then a <code>yaml_keys</code> attribute is not attached.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">handlers</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  <span class="st">"!upper"</span> <span class="op">=</span> <span class="va">toupper</span>,</span>
 <span>  <span class="st">"!airport"</span> <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"IATA:"</span>, <span class="fu"><a href="https://rdrr.io/r/base/chartr.html" class="external-link">toupper</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
@@ -277,7 +332,7 @@ here is the earlier <code>eval_yaml_expr_nodes</code> expanded to also
 handle tagged mapping keys. (This expanded postprocessor is equivalent
 to passing
 <code>handlers = list("!expr" = \(x) eval(str2lang(x), globalenv()))</code>)</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">is_bare_string</span> <span class="op">&lt;-</span> \<span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">is.character</a></span><span class="op">(</span><span class="va">key</span><span class="op">)</span> <span class="op">&amp;&amp;</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">key</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1L</span> <span class="op">&amp;&amp;</span> <span class="fu"><a href="https://rdrr.io/r/base/NULL.html" class="external-link">is.null</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/attributes.html" class="external-link">attributes</a></span><span class="op">(</span><span class="va">key</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
@@ -325,7 +380,7 @@ If an end marker (<code>...</code>) or a new start marker
 (<code>---</code>) is encountered, the parser stops and returns only the
 first document. When <code>multi = TRUE</code>, all documents in the
 stream are returned.</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">doc_stream</span> <span class="op">&lt;-</span> <span class="st">"</span></span>
 <span><span class="st">---</span></span>
 <span><span class="st">doc 1</span></span>
@@ -352,7 +407,7 @@ documents and written as a YAML document stream, with documents
 separated by the start marker <code>---</code>.
 <code><a href="../reference/format_yaml.html">write_yaml()</a></code> starts every document with this marker and
 does not add the optional end marker.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/format_yaml.html">write_yaml</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"foo"</span>, <span class="st">"bar"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; - foo</span></span>
@@ -366,7 +421,7 @@ does not add the optional end marker.</p>
 document—even if later content is not valid YAML. That makes it easy to
 extract front matter from files that mix YAML with other text (like R
 Markdown):</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rmd_lines</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>  <span class="st">"---"</span>,</span>
 <span>  <span class="st">"title: Front matter only"</span>,</span>
@@ -393,7 +448,7 @@ parser stops there and returns just the first YAML document.</p>
 </h2>
 <p>To emit a tag, attach <code>yaml_tag</code> to an R value before
 calling <code><a href="../reference/format_yaml.html">format_yaml()</a></code> or <code><a href="../reference/format_yaml.html">write_yaml()</a></code>.</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tagged</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/structure.html" class="external-link">structure</a></span><span class="op">(</span><span class="st">"1 + x"</span>, yaml_tag <span class="op">=</span> <span class="st">"!expr"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/format_yaml.html">write_yaml</a></span><span class="op">(</span><span class="va">tagged</span><span class="op">)</span></span>
 <span><span class="co">#&gt; ---</span></span>
@@ -405,7 +460,7 @@ calling <code><a href="../reference/format_yaml.html">format_yaml()</a></code> o
 <p>Anchors (<code>&amp;id</code>) name a node; aliases
 (<code>*id</code>) copy it. yaml12 resolves aliases before returning R
 objects.</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">"</span></span>
 <span><span class="st">recycle-me: &amp;anchor-name</span></span>
 <span><span class="st">  a: b</span></span>
@@ -448,12 +503,12 @@ supported for 100% compliance with the YAML 1.2 spec.</p>
 <code>%TAG !&lt;name&gt;! &lt;handle&gt;</code>, and it applies to the
 rest of the document. The <code>!name!</code> is then automatically
 expanded in named tags:</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a><span class="pp">%TAG !e! tag:example.com,2024:widgets/</span></span>
-<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a><span class="pp">---</span></span>
-<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a><span class="fu">item</span><span class="kw">:</span><span class="at"> !e!gizmo</span></span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a><span class="pp">%TAG !e! tag:example.com,2024:widgets/</span></span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a><span class="pp">---</span></span>
+<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a><span class="fu">item</span><span class="kw">:</span><span class="at"> !e!gizmo</span></span></code></pre></div>
 <p>Here the tag prefix <code>!e!</code> is automatically expanded to the
 full form upon parsing.</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">'</span></span>
 <span><span class="st">%TAG !e! tag:example.com,2024:widgets/</span></span>
 <span><span class="st">---</span></span>
@@ -462,7 +517,7 @@ full form upon parsing.</p>
 <span><span class="co">#&gt; list(item = structure("foo", yaml_tag = "tag:example.com,2024:widgets/gizmo"))</span></span></code></pre></div>
 <p>You can also declare a global tag prefix, which will expand a bare
 “!”</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">'</span></span>
 <span><span class="st">%TAG ! tag:example.com,2024:widgets/</span></span>
 <span><span class="st">---</span></span>
@@ -478,7 +533,7 @@ full form upon parsing.</p>
 syntax: <code>!&lt;...&gt;</code> Anything in <code>...</code> will not
 be expanded, but must be a valid URI (e.g., spaces must be escaped, like
 in a URL).</p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="st">'</span></span>
 <span><span class="st">%TAG ! tag:example.com,2024:widgets/</span></span>
 <span><span class="st">---</span></span>
@@ -495,7 +550,7 @@ is a special case of the <code>!name!suffix</code> tag syntax, where
 the YAML Core schema handle: <code>tag:yaml.org,2002:</code>.</p>
 <p>The following three tags all resolve to the same internal
 representation and parse the same way:</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="st">'</span></span>
 <span><span class="st">- foo</span></span>
 <span><span class="st">- !!str foo</span></span>
@@ -529,7 +584,7 @@ schema.</p>
 prefix to <code>tag:yaml.org,2002:</code> (unless a tag directive
 changed the meaning of <code>!!</code>), and the tags come in with a
 fully resolved core schema URI.</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">yaml</span> <span class="op">&lt;-</span> <span class="st">"</span></span>
 <span><span class="st">- !!timestamp 2025-01-01</span></span>
 <span><span class="st">- !!timestamp 2025-01-01 21:59:43.10 -5</span></span>
@@ -545,7 +600,7 @@ fully resolved core schema URI.</p>
 <span><span class="co">#&gt;   ..- attr(*, "yaml_tag")= chr "tag:yaml.org,2002:binary"</span></span></code></pre></div>
 <p>You can supply a handler for them if you want to convert them from a
 character string to some other R object:</p>
-<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Timestamp handler: Convert date-only into Date, otherwise try (some of) the</span></span>
 <span><span class="co"># YAML 1.1 spec valid timestamp formats as POSIX formats.</span></span>
 <span><span class="co"># return NA on failure.</span></span>
@@ -569,7 +624,7 @@ character string to some other R object:</p>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">is.character</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span></span>
 <span>  <span class="fu">jsonlite</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jsonlite/man/base64.html" class="external-link">base64_dec</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">gsub</a></span><span class="op">(</span><span class="st">"[ \n]"</span>, <span class="st">""</span>, <span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span></span></code></pre></div>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="fu"><a href="../reference/parse_yaml.html">parse_yaml</a></span><span class="op">(</span><span class="va">yaml</span>, handlers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  <span class="st">"tag:yaml.org,2002:timestamp"</span> <span class="op">=</span> <span class="va">timestamp_handler</span>,</span>
 <span>  <span class="st">"tag:yaml.org,2002:binary"</span> <span class="op">=</span> <span class="va">binary_handler</span></span>

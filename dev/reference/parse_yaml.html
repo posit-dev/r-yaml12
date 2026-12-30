@@ -68,9 +68,10 @@ simplifying to atomic vectors.</p></dd>
 
 
 <dt id="arg-handlers">handlers<a class="anchor" aria-label="anchor" href="#arg-handlers"></a></dt>
-<dd><p>Named list of R functions that transform values with
-matching custom tags. Use the resolved tag name. For example,
-<code>list(gizmo = toupper)</code> transforms <code>!&lt;gizmo&gt; foo</code> into <code>"FOO"</code>.</p></dd>
+<dd><p>Named list of R functions for built-in scalar types or
+custom tags. Use a built-in scalar shorthand such as <code>!!int</code> or the
+resolved tag name. For example, <code>list(gizmo = toupper)</code> transforms
+<code>!&lt;gizmo&gt; foo</code> into <code>"FOO"</code>.</p></dd>
 
 
 <dt id="arg-path">path<a class="anchor" aria-label="anchor" href="#arg-path"></a></dt>
@@ -97,14 +98,38 @@ is a sequence. Mappings with keys that are not all simple scalar strings
 are returned as a named list with a <code>yaml_keys</code> attribute.</p>
     </div>
     <div class="section level2">
+    <h2 id="scalar-handlers">Scalar handlers<a class="anchor" aria-label="anchor" href="#scalar-handlers"></a></h2>
+
+
+<p>The handler names <code>!!int</code>, <code>!!float</code>, <code>!!bool</code>, <code>!!null</code>, and <code>!!str</code> are
+reserved for built-in scalar types. You can also use the full tag name,
+e.g. <code>tag:yaml.org,2002:int</code> for <code>!!int</code>. Registering both spellings for
+the same type is an error. A bare name like <code>int</code> matches the custom tag
+<code>!&lt;int&gt;</code>.</p>
+<p>Handlers apply to both keys and values, whether the tag is implicit
+or explicit. A <code>!!str</code> handler also sees ordinary mapping names.</p>
+<p>The handler receives a single string after YAML quoting and escapes
+have been decoded. For example, <code>+0016</code> and <code>!!int "+0016"</code> both pass
+<code>"+0016"</code> to the integer handler. An untagged <code>"16"</code> goes to the
+string handler if one is registered. For an explicit tag, the handler
+decides whether the text is valid, so even <code>!!int abc</code> passes <code>"abc"</code>
+to the integer handler.
+Sequences containing handled scalars are returned as lists.</p>
+    </div>
+    <div class="section level2">
     <h2 id="duplicate-mapping-keys">Duplicate mapping keys<a class="anchor" aria-label="anchor" href="#duplicate-mapping-keys"></a></h2>
 
 
 <p><code>parse_yaml()</code> and <code>read_yaml()</code> throw an error if a key occurs more than
-once in the same mapping. Keys are compared after YAML type resolution
-and before R handlers run. For example, <code>key</code> and <code>"key"</code> are the same
-string key. Both <code>1</code> and <code>!!int "1"</code> are integer keys, distinct from the
-string key <code>"1"</code>.</p>
+once in the same mapping. Keys are compared before R handlers run.
+By default, keys are compared by value. For example, <code>key</code> and <code>"key"</code>
+are the same string key. Both <code>1</code> and <code>!!int "1"</code> are integer keys,
+distinct from the string key <code>"1"</code>.</p>
+<p>For types with a handler, keys are compared by tag and decoded text.
+With an integer handler, <code>16</code> and <code>0x10</code> are distinct, while <code>16</code> and
+<code>!!int "16"</code> still count as duplicates. If a handler turns distinct keys
+into the same R key, both entries are kept. Resolve any duplicates
+before calling <code><a href="format_yaml.html">format_yaml()</a></code> or <code><a href="format_yaml.html">write_yaml()</a></code>.</p>
 <p>When a key is itself a mapping, Saphyr compares its entries in order.
 It treats <code>{x: 1, y: 2}</code> and <code>{y: 2, x: 1}</code> as distinct keys.</p>
     </div>
@@ -112,8 +137,11 @@ It treats <code>{x: 1, y: 2}</code> and <code>{y: 2, x: 1}</code> as distinct ke
     <h2 id="large-integers">Large integers<a class="anchor" aria-label="anchor" href="#large-integers"></a></h2>
 
 
-<p>Quote large identifiers to preserve all their digits. Saphyr compares
-integer keys exactly within the signed 64-bit range. After that check,
+<p>To preserve all digits, quote large identifiers or use an integer
+handler. An integer handler receives decimal, hexadecimal (<code>0x</code>) and
+octal (<code>0o</code>) integers even outside the signed 64-bit range.</p>
+<p>By default, Saphyr compares integer keys exactly within the signed
+64-bit range. After that check,
 yaml12 converts integers outside R's non-missing integer range to doubles.
 Two distinct keys with absolute values above <code>2^53</code> can therefore appear
 identical in <code>yaml_keys</code>.</p>
@@ -138,6 +166,13 @@ causes an error. The root of each document is at level one.</p>
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/dput.html" class="external-link">dput</a></span><span class="op">(</span><span class="fu">parse_yaml</span><span class="op">(</span><span class="st">"foo: [1, 2, 3]"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> list(foo = 1:3)</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Keep every digit of an unquoted identifier.</span></span></span>
+<span class="r-in"><span><span class="va">handlers</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="st">"!!int"</span> <span class="op">=</span> <span class="va">identity</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">parse_yaml</span><span class="op">(</span><span class="st">"id: 9007199254740993"</span>, handlers <span class="op">=</span> <span class="va">handlers</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $id</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "9007199254740993"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># homogeneous sequences simplify by default.</span></span></span>
 <span class="r-in"><span><span class="co"># YAML null maps to NA in otherwise homogeneous sequences.</span></span></span>

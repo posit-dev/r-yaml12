@@ -5,6 +5,16 @@
 - [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
   and
   [`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  now accept handlers for the five built-in scalar types. Use `!!int`,
+  `!!float`, `!!bool`, `!!null`, or `!!str` in place of the full tag
+  name. For example, `handlers = list("!!int" = identity)` preserves all
+  digits of large integers as strings. For types with a handler,
+  duplicate keys are checked by tag and decoded text before the handler
+  runs.
+
+- [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+  and
+  [`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
   now error on duplicate mapping keys
   ([\#33](https://github.com/posit-dev/r-yaml12/issues/33)). This
   includes equivalent string keys such as `key` and `"key"`. Previously,
@@ -31,12 +41,13 @@
   output. For example, `!<!!null>` stays distinct from the built-in
   `!!null`.
 
-- [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
+- By default,
+  [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
   and
   [`read_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
-  now consistently convert signed 64-bit integers outside R’s
-  non-missing integer range to doubles. Previously, `-2147483648` became
-  `NA`, and large integers in sequences could overflow.
+  now convert signed 64-bit integers outside R’s non-missing integer
+  range to doubles. Previously, `-2147483648` became `NA`, and large
+  integers in sequences could overflow.
 
 - [`parse_yaml()`](https://posit-dev.github.io/r-yaml12/dev/reference/parse_yaml.md)
   and
